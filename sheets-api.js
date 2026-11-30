@@ -26,7 +26,7 @@
     Dompet:    ['id', 'nama', 'tipe', 'rek', 'saldo', 'logo'],
     Kategori:  ['id', 'nama', 'tipe', 'ikon'],
     Transaksi: ['id', 'tanggal', 'tipe', 'bank', 'bank2', 'kategori', 'jumlah', 'catatan', 'jam', 'biaya'],
-    Anggaran:  ['id', 'kategori', 'jumlah'],
+    Anggaran:  ['id', 'kategori', 'jumlah', 'bulan'],
     Aset:      ['id', 'nama', 'nilai', 'grup', 'aktif'],
     Utang:     ['id', 'tipe', 'nama', 'jumlah', 'sisa', 'catatan', 'tempo'],
     Rutin:     ['id', 'nama', 'tipe', 'jumlah', 'hari', 'bank', 'kategori', 'aktif', 'terakhir', 'bank2'],
@@ -40,7 +40,7 @@
     Dompet: ['id', 'rek'],
     Kategori: ['id'],
     Transaksi: ['id', 'tanggal', 'bank', 'bank2', 'kategori', 'jam'],
-    Anggaran: ['id', 'kategori'],
+    Anggaran: ['id', 'kategori', 'bulan'],
     Aset: ['id'],
     Utang: ['id', 'tempo'],
     Target: ['id', 'sumber', 'tenggat'],
@@ -700,9 +700,11 @@
     const j = num_(d.jumlah);
     if (!(j > 0)) throw new Error('Batas harus lebih dari 0');
     if (!find_('Kategori', d.kategori)) throw new Error('Kategori tidak ditemukan');
-    const ex = read_('Anggaran').find((a) => String(a.kategori) === String(d.kategori));
-    await put_('Anggaran', { id: ex ? ex.id : newId_(), kategori: d.kategori, jumlah: j });
-    return null;
+    const bulan = /^\d{4}-\d{2}$/.test(String(d.bulan || '')) ? String(d.bulan) : '';
+    const ex = read_('Anggaran').find((a) => String(a.kategori) === String(d.kategori) && String(a.bulan || '') === bulan);
+    const id = ex ? ex.id : newId_();
+    await put_('Anggaran', { id, kategori: d.kategori, jumlah: j, bulan });
+    return id;
   }
 
   async function saveAset_(d) {

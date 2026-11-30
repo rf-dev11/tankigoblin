@@ -445,13 +445,13 @@ const V={
   },
   dash(){
     const l=mt().filter(t=>t.tipe=='keluar'),sp=k=>l.filter(t=>t.kategori==k).reduce((a,t)=>a+Number(t.jumlah),0),
-      A=S.ang.filter(a=>S.cats.find(c=>c.id==a.kategori)),tb=A.reduce((a,x)=>a+Number(x.jumlah),0),ts=A.reduce((a,x)=>a+sp(x.kategori),0),
+      A=angList(),tb=A.reduce((a,x)=>a+Number(x.jumlah),0),ts=A.reduce((a,x)=>a+sp(x.kategori),0),
       cur=ym==today().slice(0,7),hl=new Date(+ym.slice(0,4),+ym.slice(5),0).getDate()-new Date().getDate(),
       st=(s,b)=>s>b?'over':s>=b*.8?'warn':'ok',   // 80% ke atas = kuning, lewat 100% = merah
       CL={over:'var(--r)',warn:'var(--y)',ok:'var(--g)'},
       bar=(p,s)=>`<div class="stk"><i style="width:${Math.min(p,100)}%;background:${CL[s]}"></i></div>`,
       ts_=st(ts,tb),tp=Math.round(ts/(tb||1)*100);
-    return '<h1>Anggaran</h1>'+chips()+ringk()+`<div class="card"><div class="rw"><b>Ringkasan</b><button class="x" style="color:var(--g)" onclick="angForm()">Atur</button></div>`+
+    return '<h1>Anggaran</h1>'+chips()+ringk()+`<div class="card"><div class="rw"><b>Ringkasan ${BL[+ym.slice(5)-1]} ${ym.slice(0,4)}</b><button class="x" style="color:var(--g)" onclick="angForm()">Atur</button></div>`+
       (A.length?`${cur?`<small class="mt">${hl} hari tersisa</small>`:''}
       <div class="rw" style="margin-top:10px"><div><small class="mt">Terpakai sejauh ini</small><b style="display:block;font-size:20px">${rp(ts)}</b></div><div style="text-align:right"><small class="mt">Total anggaran</small><b style="display:block;font-size:20px">${rp(tb)}</b></div></div>
       ${bar(ts/tb*100,ts_)}<p class="${ts_=='over'?'out':ts_=='warn'?'warn':''}">${ts_=='over'?`Melebihi anggaran ${rp(ts-tb)}.`:ts_=='warn'?`Hati-hati, ${tp}% sudah terpakai. Sisa <b>${rp(tb-ts)}</b>.`:`Bagus! Anda memiliki <b class="in">${rp(tb-ts)}</b> tersisa.`}</p>
@@ -671,18 +671,35 @@ function saveKatF(id,btn){
 }
 
 /* ---------- anggaran ---------- */
+function angList(m=ym){
+  const byCat={};
+  S.ang.forEach(a=>{
+    if(!S.cats.find(c=>c.id==a.kategori))return;
+    const b=String(a.bulan||'');
+    if(b&&b>m)return;
+    const cur=byCat[a.kategori];
+    if(!cur||b>String(cur.bulan||''))byCat[a.kategori]=a;
+  });
+  return Object.values(byCat).map(a=>({...a,khusus:String(a.bulan||'')===m}));
+}
 function angForm(kid){
-  const a=S.ang.find(x=>x.kategori==kid),ks=S.cats.filter(c=>c.tipe=='keluar');
+  const ks=S.cats.filter(c=>c.tipe=='keluar');
   if(!ks.length)return alert('Tambah kategori pengeluaran dulu di Akun, Pengaturan, Kategori.');
-  modal('Anggaran bulanan',`<div class="fr"><span>Kategori</span><select id="ak">${ks.map(c=>`<option value="${c.id}" ${c.id==kid?'selected':''}>${esc(c.nama)}</option>`).join('')}</select></div>
-    <div class="fr"><span>Batas per bulan</span><input id="aj" type="number" inputmode="decimal" value="${a?a.jumlah:''}"></div>
-    <p class="mt" style="font-size:12px">Warna berubah kuning saat 80% terpakai dan merah saat melebihi batas.</p>
-    <button class="sv" onclick="saveAng(this)">Simpan</button>${a?del('delAng',a.id,'Hapus anggaran ini?'):''}`);
+  const curId=kid||ks[0].id,list=angList(),a=list.find(x=>x.kategori==curId);
+  const canDel=a&&(a.khusus||!a.bulan);
+  modal(`Anggaran ${BL[+ym.slice(5)-1]} ${ym.slice(0,4)}`,
+    `<div class="fr"><span>Kategori</span><select id="ak" onchange="angForm(this.value)">${ks.map(c=>`<option value="${c.id}" ${c.id==curId?'selected':''}>${esc(c.nama)}</option>`).join('')}</select></div>
+    <div class="fr"><span>Batas bulan ini</span><input id="aj" type="number" inputmode="decimal" value="${a?a.jumlah:''}"></div>
+    <p class="mt" id="angh" style="font-size:12px">${a&&!a.khusus?'Mengikuti anggaran sebelumnya. Simpan untuk mengatur khusus '+BL[+ym.slice(5)-1]+' '+ym.slice(0,4)+' tanpa mengubah bulan lain.':'Hanya berlaku untuk '+BL[+ym.slice(5)-1]+' '+ym.slice(0,4)+' (dan diteruskan ke bulan baru berikutnya). Warna kuning di 80%, merah jika lewat batas.'}</p>
+    <button class="sv" onclick="saveAng(this)">Simpan</button>${canDel?del('delAng',a.id,a.khusus?'Hapus batas khusus bulan ini?':'Hapus anggaran ini?'):''}`);
 }
 function saveAng(btn){
-  const j=Number($('#aj').value);
+  const kat=$('#ak').value,j=Number($('#aj').value);
   if(!(j>0))return alert('Isi batas lebih dari 0');
-  run('saveAng',{kategori:$('#ak').value,jumlah:j},btn);
+  run('saveAng',{kategori:kat,jumlah:j,bulan:ym},btn,()=>{
+    const ex=S.ang.find(x=>x.kategori==kat&&String(x.bulan||'')===ym);
+    if(ex)ex.jumlah=j;else S.ang.push({id:'tmp'+Date.now(),kategori:kat,jumlah:j,bulan:ym});
+  });
 }
 
 /* ---------- aset ---------- */
