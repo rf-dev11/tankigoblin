@@ -445,18 +445,18 @@ const V={
   },
   dash(){
     const l=mt().filter(t=>t.tipe=='keluar'),sp=k=>l.filter(t=>t.kategori==k).reduce((a,t)=>a+Number(t.jumlah),0),
-      A=angList(),tb=A.reduce((a,x)=>a+Number(x.jumlah),0),ts=A.reduce((a,x)=>a+sp(x.kategori),0),
+      A=angList(),todo=angCopyList(),tb=A.reduce((a,x)=>a+Number(x.jumlah),0),ts=A.reduce((a,x)=>a+sp(x.kategori),0),
       cur=ym==today().slice(0,7),hl=new Date(+ym.slice(0,4),+ym.slice(5),0).getDate()-new Date().getDate(),
       st=(s,b)=>s>b?'over':s>=b*.8?'warn':'ok',   // 80% ke atas = kuning, lewat 100% = merah
       CL={over:'var(--r)',warn:'var(--y)',ok:'var(--g)'},
       bar=(p,s)=>`<div class="stk"><i style="width:${Math.min(p,100)}%;background:${CL[s]}"></i></div>`,
       ts_=st(ts,tb),tp=Math.round(ts/(tb||1)*100);
-    return '<h1>Anggaran</h1>'+chips()+ringk()+`<div class="card"><div class="rw"><b>Ringkasan ${BL[+ym.slice(5)-1]} ${ym.slice(0,4)}</b><button class="x" style="color:var(--g)" onclick="angForm()">Atur</button></div>`+
+    return '<h1>Anggaran</h1>'+chips()+ringk()+`<div class="card"><div class="rw"><b>Ringkasan ${BL[+ym.slice(5)-1]} ${ym.slice(0,4)}</b><span>${todo.length?`<button class="x" style="color:var(--g);margin-right:4px" onclick="copyPrevAng()">Salin bulan lalu</button>`:''}<button class="x" style="color:var(--g)" onclick="angForm()">Atur</button></span></div>`+
       (A.length?`${cur?`<small class="mt">${hl} hari tersisa</small>`:''}
       <div class="rw" style="margin-top:10px"><div><small class="mt">Terpakai sejauh ini</small><b style="display:block;font-size:20px">${rp(ts)}</b></div><div style="text-align:right"><small class="mt">Total anggaran</small><b style="display:block;font-size:20px">${rp(tb)}</b></div></div>
       ${bar(ts/tb*100,ts_)}<p class="${ts_=='over'?'out':ts_=='warn'?'warn':''}">${ts_=='over'?`Melebihi anggaran ${rp(ts-tb)}.`:ts_=='warn'?`Hati-hati, ${tp}% sudah terpakai. Sisa <b>${rp(tb-ts)}</b>.`:`Bagus! Anda memiliki <b class="in">${rp(tb-ts)}</b> tersisa.`}</p>
       ${A.map(a=>{const c=S.cats.find(x=>x.id==a.kategori),s=sp(a.kategori),q=st(s,a.jumlah),p=Math.round(s/a.jumlah*100);
-        return `<div class="it" style="align-items:flex-start" onclick="angForm('${a.kategori}')">${ic(c)}<div class="g"><b>${esc(c.nama)}</b>
+        return `<div class="it" style="align-items:flex-start" onclick="angForm('${a.kategori}')">${ic(c)}<div class="g"><b>${esc(c.nama)}</b>${a.khusus?'':'<small class="mt" style="display:inline;font-weight:400"> · bawaan</small>'}
           <small class="${q=='over'?'out':q=='warn'?'warn':'in'}">${q=='over'?'Melebihi '+rp(s-a.jumlah):q=='warn'?'⚠ '+p+'% terpakai, sisa '+rp(a.jumlah-s):rp(a.jumlah-s)+' tersisa'}</small>${bar(p,q)}</div>
           <div style="text-align:right"><b>${rp(s)}</b><small>dari ${rp(a.jumlah)}</small></div></div>`}).join('')}`
       :'<p class="mt">Belum ada anggaran. Tekan Atur untuk menetapkan batas per kategori.</p>')+`</div>`;
@@ -671,6 +671,7 @@ function saveKatF(id,btn){
 }
 
 /* ---------- anggaran ---------- */
+const prevYm=m=>{const d=new Date(+m.slice(0,4),+m.slice(5)-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
 function angList(m=ym){
   const byCat={};
   S.ang.forEach(a=>{
@@ -681,6 +682,15 @@ function angList(m=ym){
     if(!cur||b>String(cur.bulan||''))byCat[a.kategori]=a;
   });
   return Object.values(byCat).map(a=>({...a,khusus:String(a.bulan||'')===m}));
+}
+const angCopyList=(m=ym)=>angList(prevYm(m)).filter(a=>!S.ang.some(x=>x.kategori==a.kategori&&String(x.bulan||'')===m));
+function copyPrevAng(){
+  const pv=prevYm(ym),todo=angCopyList(ym);
+  if(!todo.length)return alert('Semua anggaran bulan lalu sudah ada di bulan ini.');
+  if(!confirm(`Salin ${todo.length} anggaran dari ${BL[+pv.slice(5)-1]} ${pv.slice(0,4)} ke ${BL[+ym.slice(5)-1]} ${ym.slice(0,4)}?`))return;
+  run('copyAng',{bulan:ym,items:todo.map(a=>({kategori:a.kategori,jumlah:Number(a.jumlah)}))},0,()=>{
+    todo.forEach(a=>S.ang.push({id:'tmp'+Math.random().toString(16).slice(2,8),kategori:a.kategori,jumlah:Number(a.jumlah),bulan:ym}));
+  });
 }
 function angForm(kid){
   const ks=S.cats.filter(c=>c.tipe=='keluar');

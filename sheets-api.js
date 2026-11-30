@@ -707,6 +707,23 @@
     return id;
   }
 
+  async function copyAng_(d) {
+    const bulan = String(d.bulan || '');
+    if (!/^\d{4}-\d{2}$/.test(bulan)) throw new Error('Format bulan tidak valid');
+    const items = Array.isArray(d.items) ? d.items : [];
+    const existing = read_('Anggaran').filter((a) => String(a.bulan || '') === bulan);
+    const toAppend = [];
+    for (const it of items) {
+      const kat = String(it.kategori || '');
+      const j = Number(it.jumlah);
+      if (!kat || !(j > 0) || !find_('Kategori', kat)) continue;
+      if (existing.some((a) => String(a.kategori) === kat) || toAppend.some((a) => String(a.kategori) === kat)) continue;
+      toAppend.push({ id: newId_(), kategori: kat, jumlah: j, bulan });
+    }
+    if (toAppend.length) await appendMany_('Anggaran', toAppend);
+    return toAppend.length;
+  }
+
   async function saveAset_(d) {
     const nama = String(d.nama || '').trim();
     if (!nama) throw new Error('Nama aset wajib diisi');
@@ -946,6 +963,8 @@
       }
       case 'saveAng':
         return saveAng_(d);
+      case 'copyAng':
+        return copyAng_(d);
       case 'delAng':
         await del_('Anggaran', d.id);
         return null;
