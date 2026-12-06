@@ -195,9 +195,25 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
 .kb-btn{height:50px;border-radius:14px;border:0;background:var(--c2);color:var(--t);font:inherit;font-size:20px;font-weight:700;cursor:pointer;user-select:none}
 .kb-btn.kb-op{background:#0bc78d29;color:var(--g);font-size:22px}
 .kb-btn.kb-eq{background:var(--g);color:#fff;font-size:22px}
+/* kalender ringkasan */
+.cal-sum{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;font-weight:700;margin:6px 0 10px}
+.cal-head,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-head{margin-bottom:4px;text-align:center;font-size:11px;font-weight:700;color:var(--m)}
+.cal-cell{min-height:56px;border-radius:10px;border:1px solid #ffffff14;background:var(--c2);color:var(--t);padding:4px 3px;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;font:inherit;text-align:left;cursor:pointer;min-width:0;overflow:hidden}
+.cal-cell.empty{background:none;border-color:transparent;cursor:default;pointer-events:none}
+.cal-cell.today{border-color:var(--g)}
+.cal-cell.sel{border-color:var(--y);box-shadow:inset 0 0 0 1px var(--y)}
+.cal-num{font-size:11px;font-weight:700;line-height:1}
+.cal-vals{display:flex;flex-direction:column;gap:1px;min-width:0;margin-top:2px}
+.cal-in,.cal-out{font-size:9.5px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.02em}
+.cal-in{color:var(--g)}.cal-out{color:var(--r)}
+.cal-det{margin-top:12px;padding-top:12px;border-top:.5px solid #ffffff1f}
 @media (max-width:360px){
   .instan-grid{grid-template-columns:repeat(2,1fr)}
   .kb-btn{height:46px;font-size:18px}
+  .cal-head,.cal-grid{gap:3px}
+  .cal-cell{min-height:50px;padding:3px 2px}
+  .cal-in,.cal-out{font-size:8.5px}
 }
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
@@ -457,6 +473,41 @@ const donut=(l,tipe,judul)=>{
     ${e.map(({c,v})=>`<div class="it"><span class="dot" style="background:${kcol(c.id)}"></span><span class="g">${esc(c.nama)}</span><span>${Math.round(v/tot*100)}%</span><b>${rp(v)}</b></div>`).join('')}</div>`;
 };
 
+let calSel='';
+const rpShort=n=>{
+  const a=Math.abs(Math.round(n));
+  if(a>=1e9)return (a/1e9).toFixed(1).replace(/\.0$/,'')+'M';
+  if(a>=1e6)return (a/1e6).toFixed(1).replace(/\.0$/,'')+'jt';
+  if(a>=1e3)return (a/1e3).toFixed(1).replace(/\.0$/,'')+'rb';
+  return String(a);
+};
+function calPick(d){calSel=calSel===d?'':d;draw()}
+function calWidget(l){
+  const y=+ym.slice(0,4),m=+ym.slice(5)-1,first=new Date(y,m,1).getDay(),dim=new Date(y,m+1,0).getDate(),td=today();
+  const byDay={};
+  l.forEach(t=>{(byDay[t.tanggal]=byDay[t.tanggal]||[]).push(t)});
+  const mIn=sum(l,'masuk'),mOut=sum(l,'keluar');
+  const blanks=Array.from({length:first},()=>'<div class="cal-cell empty"></div>').join('');
+  const days=Array.from({length:dim},(_,i)=>{
+    const d=i+1,ds=ym+'-'+String(d).padStart(2,'0'),dl=byDay[ds]||[],vIn=sum(dl,'masuk'),vOut=sum(dl,'keluar');
+    return `<button type="button" class="cal-cell ${ds==td?'today':''} ${ds==calSel?'sel':''}" onclick="calPick('${ds}')"><span class="cal-num">${d}</span><span class="cal-vals">${vIn?`<span class="cal-in">+${rpShort(vIn)}</span>`:''}${vOut?`<span class="cal-out">-${rpShort(vOut)}</span>`:''}</span></button>`;
+  }).join('');
+  let det='';
+  if(calSel&&calSel.startsWith(ym)){
+    const dl=(byDay[calSel]||[]).slice().sort((a,b)=>String(b.jam||'').localeCompare(String(a.jam||'')));
+    const dIn=sum(dl,'masuk'),dOut=sum(dl,'keluar');
+    const lbl=new Date(calSel+'T00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    det=`<div class="cal-det"><div class="rw"><b>${lbl}</b><button type="button" class="x" style="color:var(--m);padding:2px 6px" onclick="calPick('${calSel}')">✕</button></div>
+      <div class="cal-sum"><span class="in">↓ Masuk: +${rp(dIn)}</span><span class="out">↑ Keluar: -${rp(dOut)}</span></div>
+      ${dl.length?dl.map(row).join(''):'<p class="mt" style="margin:6px 0;font-size:13px">Tidak ada transaksi di tanggal ini.</p>'}
+      <button type="button" class="x" style="color:var(--g);font-weight:700;padding:6px 0" onclick="trxForm('','${calSel}')">+ Tambah transaksi di tanggal ini</button></div>`;
+  }
+  return `<div class="card"><div class="rw"><b>Kalender ${BL[m]} ${y}</b><small class="mt">Ketuk tanggal</small></div>
+    <div class="cal-sum"><span class="in">↓ +${rp(mIn)}</span><span class="out">↑ -${rp(mOut)}</span></div>
+    <div class="cal-head">${['Min','Sen','Sel','Rab','Kam','Jum','Sab'].map(x=>`<span>${x}</span>`).join('')}</div>
+    <div class="cal-grid">${blanks}${days}</div>${det}</div>`;
+}
+
 const V={
   trx(){
     const l=mt(),h=x=>hide?'Rp •••••':rp(x),due=S.service.map(serviceDue).filter(x=>x.sisaHari!==null&&x.sisaHari<=7).sort((a,b)=>a.sisaHari-b.sisaHari);
@@ -475,6 +526,7 @@ const V={
       return [BL[d.getMonth()],sum(S.trx.filter(t=>String(t.tanggal).startsWith(k)),'keluar')];
     }),mx=Math.max(...tr.map(x=>x[1]),1);
     return `<h1>Ringkasan</h1>`+chips()+
+      calWidget(l)+
       `<div class="card"><div class="rw"><b>Tren pengeluaran</b><small class="mt">6 bulan terakhir</small></div>
       <div class="bars">${tr.map(([m,v])=>`<div><i style="height:${v/mx*100}%"></i><small>${m}</small></div>`).join('')}</div></div>`+
       donut(l,'keluar','Pengeluaran')+donut(l,'masuk','Pemasukan');
@@ -884,12 +936,12 @@ function delInstan(id){
 }
 
 /* ---------- transaksi ---------- */
-function trxForm(id){
+function trxForm(id,defDate){
   const o=id&&S.trx.find(x=>x.id==id);
   if(o&&o.kategori=='adj')return delTrx(id);
   if(o&&S.banks.length){F={id,tipe:o.tipe,bank:o.bank,bank2:o.bank2||o.bank,kat:o.kategori,jumlah:o.jumlah,jumlahExpr:String(Math.round(Number(o.jumlah)||0)||''),tanggal:o.tanggal,jam:o.jam||nowT(),biaya:o.biaya||'',biayaExpr:o.biaya?String(Math.round(Number(o.biaya)||0)||''):'',catatan:o.catatan||''};return fr()}
   if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  F={tipe:'keluar',bank:S.banks[0].id,bank2:S.banks[1]?S.banks[1].id:(S.aset[0]?'a:'+S.aset[0].id:S.banks[0].id),kat:'',jumlah:'',jumlahExpr:'',tanggal:today(),jam:nowT(),biaya:'',biayaExpr:'',catatan:''};
+  F={tipe:'keluar',bank:S.banks[0].id,bank2:S.banks[1]?S.banks[1].id:(S.aset[0]?'a:'+S.aset[0].id:S.banks[0].id),kat:'',jumlah:'',jumlahExpr:'',tanggal:defDate||today(),jam:nowT(),biaya:'',biayaExpr:'',catatan:''};
   fr();
   kbOpenFor('F_jumlah');
 }
