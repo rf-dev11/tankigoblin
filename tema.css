@@ -85,10 +85,10 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 [data-gaya=kaca]{--bg:#e4f3fb}
 [data-gaya=kaca] body{background:radial-gradient(circle at 12% 8%,#7fd8f5aa 0,#0000 42%),radial-gradient(circle at 90% 28%,#fdc22e88 0,#0000 38%),radial-gradient(circle at 25% 92%,#5ce1d099 0,#0000 45%) fixed,#e4f3fb}
 [data-gaya=kaca] *{border-color:#ffffffb8!important;border-width:1px!important;box-shadow:none!important}
-[data-gaya=kaca] :is(.card,.grp,nav,.ts,.plb,.pk,.po,.srch,.chip,.ch,.seg,.eye,.instan-btn,.amt-inline,.kb-btn){background:#ffffff59;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+[data-gaya=kaca] :is(.card,.grp,nav,.ts,.plb,.pk,.po,.srch,.chip,.ch,.seg,.eye,.instan-btn,.amt-inline,.kb-btn,.cal-cell){background:#ffffff59;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
 [data-gaya=kaca] :is(.card,.grp,nav,.wc,.hero){box-shadow:0 8px 28px #0b22301f!important}
 [data-gaya=kaca] .hero{background:color-mix(in srgb,var(--p) 82%,#0000)}
-[data-gaya=kaca] :is(.chip.on,.ch.on,.po.on,nav .on,.kb-btn.kb-op){background:#fdc22ecc}
+[data-gaya=kaca] :is(.chip.on,.ch.on,.po.on,nav .on,.kb-btn.kb-op,.cal-cell.sel){background:#fdc22ecc}
 [data-gaya=kaca] .kb-dock{background:#e4f3fbed;-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 -8px 28px #0b223026!important}
 [data-gaya=kaca] .kb-btn.kb-eq,[data-gaya=kaca] .kb-done{background:#0a9d7ae6;color:#fff}
 [data-gaya=kaca] :is(.card,.grp,.hero,.wc,.wr,nav){border-radius:24px}
@@ -134,4 +134,11 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 .kb-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink);background:var(--c2)}
 .kb-btn.kb-op{background:var(--y);color:var(--ink)}
 .kb-btn.kb-eq{background:var(--g);color:#fff}
+/* kalender ringkasan */
+.cal-cell{background:var(--c2);color:var(--ink);border:1.5px solid var(--ink)}
+.cal-cell.empty{background:none;border-color:transparent}
+.cal-cell.today{background:#fff;border:2px solid var(--g)}
+.cal-cell.sel{background:var(--y);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.cal-det{border-top:2px solid #0b22301f}
+
 
