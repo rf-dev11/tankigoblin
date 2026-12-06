@@ -85,10 +85,12 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 [data-gaya=kaca]{--bg:#e4f3fb}
 [data-gaya=kaca] body{background:radial-gradient(circle at 12% 8%,#7fd8f5aa 0,#0000 42%),radial-gradient(circle at 90% 28%,#fdc22e88 0,#0000 38%),radial-gradient(circle at 25% 92%,#5ce1d099 0,#0000 45%) fixed,#e4f3fb}
 [data-gaya=kaca] *{border-color:#ffffffb8!important;border-width:1px!important;box-shadow:none!important}
-[data-gaya=kaca] :is(.card,.grp,nav,.ts,.plb,.pk,.po,.srch,.chip,.ch,.seg,.eye){background:#ffffff59;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+[data-gaya=kaca] :is(.card,.grp,nav,.ts,.plb,.pk,.po,.srch,.chip,.ch,.seg,.eye,.instan-btn,.amt-inline,.kb-btn){background:#ffffff59;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
 [data-gaya=kaca] :is(.card,.grp,nav,.wc,.hero){box-shadow:0 8px 28px #0b22301f!important}
 [data-gaya=kaca] .hero{background:color-mix(in srgb,var(--p) 82%,#0000)}
-[data-gaya=kaca] :is(.chip.on,.ch.on,.po.on,nav .on){background:#fdc22ecc}
+[data-gaya=kaca] :is(.chip.on,.ch.on,.po.on,nav .on,.kb-btn.kb-op){background:#fdc22ecc}
+[data-gaya=kaca] .kb-dock{background:#e4f3fbed;-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 -8px 28px #0b223026!important}
+[data-gaya=kaca] .kb-btn.kb-eq,[data-gaya=kaca] .kb-done{background:#0a9d7ae6;color:#fff}
 [data-gaya=kaca] :is(.card,.grp,.hero,.wc,.wr,nav){border-radius:24px}
 /* tampilan kartu seperti kartu kredit */
 .wch{display:flex;align-items:center;gap:12px;margin-top:auto}
@@ -118,3 +120,18 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 .hbtn{width:42px;height:42px;flex:none;background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:50%;font:inherit;font-size:19px;display:grid;place-items:center;box-shadow:2px 2px 0 var(--ink);cursor:pointer}
 .bdg{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;border:1.5px solid var(--ink);background:var(--c2);color:var(--ink)}
 .bdg.ok{background:#bbf7d0;color:#065f46}.bdg.warn{background:var(--y);color:var(--ink)}.bdg.over{background:#fecaca;color:#991b1b}
+/* pengeluaran instan & keyboard uang custom */
+.instan-btn{background:var(--c2);color:var(--ink);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.instan-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+.instan-add{background:#fff;color:var(--ink)}
+.amt-sub{color:var(--hf)}
+.amt-inline{background:#fff;color:var(--ink);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.kb-dock{background:var(--bg);border:var(--bd);border-bottom:0;box-shadow:0 -4px 18px #0b22302e}
+.kb-res{color:var(--ink)}
+.kb-act{background:#fff;color:var(--r);border:2px solid var(--ink)}
+.kb-done{background:var(--g);color:#fff;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.kb-btn{background:#fff;color:var(--ink);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.kb-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink);background:var(--c2)}
+.kb-btn.kb-op{background:var(--y);color:var(--ink)}
+.kb-btn.kb-eq{background:var(--g);color:#fff}
+

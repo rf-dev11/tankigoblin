@@ -149,7 +149,7 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
 }
 /* iPad portrait */
 @media (min-width:700px){
-  .w,#mb{max-width:640px}
+  .w,#mb,.kb-dock{max-width:640px}
   .md{background:#0009;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
   #mb{background:var(--bg);margin:5vh auto;border-radius:28px;overflow:hidden;box-shadow:0 0 40px #0008}
   .mh{border-radius:0}
@@ -162,8 +162,42 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
   body{padding-left:108px;padding-bottom:40px}
   nav{top:0;bottom:0;left:0;right:auto;margin:0;width:108px;flex-direction:column;justify-content:center;gap:10px;padding:20px 10px;border-radius:0;border:0;border-right:.5px solid #ffffff1f}
   nav button{flex:none;min-height:68px}
-  .w,#mb{max-width:720px}
+  .w,#mb,.kb-dock{max-width:720px}
   .fab{bottom:32px;right:max(24px,calc((100vw - 108px - 720px)/2 + 18px))}
+}
+/* pengeluaran instan & keyboard uang custom */
+.instan-card{padding:14px 16px}
+.instan-pk{font-size:12px;padding:4px 8px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.instan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px}
+.instan-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--c2);color:var(--t);border:1.5px solid #ffffff18;border-radius:14px;padding:10px 11px;font:inherit;text-align:left;min-height:66px;cursor:pointer}
+.instan-ic{font-size:20px;line-height:1.1}
+.instan-nm{font-size:13px;font-weight:700;line-height:1.2;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.instan-amt{font-size:12px;font-weight:700}
+.instan-bk{font-size:10px;line-height:1.1}
+.instan-add{align-items:center;justify-content:center;border-style:dashed;opacity:.85;text-align:center}
+.instan-add span{font-size:20px;font-weight:700;line-height:1}
+.amt-wrap{cursor:pointer;padding:4px 0;border-radius:14px;outline:none}
+.amt-wrap .amt{min-height:48px;line-height:1.15;word-break:break-word}
+.amt.ph{opacity:.5}
+.amt-sub{font-size:13px;font-weight:600;opacity:.88;min-height:18px;margin-top:2px}
+.amt-inline{background:var(--c2);color:var(--t);border:1.5px solid #ffffff24;border-radius:12px;padding:6px 12px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;min-height:36px}
+.amt-inline.ph{color:var(--m);font-weight:500}
+.md.kbo{padding-bottom:320px}
+.kb-dock{position:fixed;left:0;right:0;bottom:0;margin:0 auto;z-index:15;background:var(--c);border-top:.5px solid #ffffff24;border-radius:24px 24px 0 0;padding:10px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -12px 36px #000a;transform:translateY(110%);visibility:hidden;transition:transform .28s var(--ease),visibility 0s linear .28s}
+.kb-dock.o{transform:translateY(0);visibility:visible;transition:transform .28s var(--ease),visibility 0s}
+.kb-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.kb-res{font-size:13px;font-weight:700;color:var(--g);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kb-acts{display:flex;gap:6px;flex:none}
+.kb-act,.kb-done{border:0;border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;min-height:34px;cursor:pointer}
+.kb-act{background:var(--c2);color:var(--r)}
+.kb-done{background:var(--g);color:#fff}
+.kb-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kb-btn{height:50px;border-radius:14px;border:0;background:var(--c2);color:var(--t);font:inherit;font-size:20px;font-weight:700;cursor:pointer;user-select:none}
+.kb-btn.kb-op{background:#0bc78d29;color:var(--g);font-size:22px}
+.kb-btn.kb-eq{background:var(--g);color:#fff;font-size:22px}
+@media (max-width:360px){
+  .instan-grid{grid-template-columns:repeat(2,1fr)}
+  .kb-btn{height:46px;font-size:18px}
 }
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style>
@@ -179,6 +213,7 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
 <nav id="nv" hidden></nav>
 <button class="fab h" id="fab" aria-label="Tambah">+</button>
 <div class="md" id="md"><div id="mb"></div></div>
+<div class="kb-dock" id="kb" aria-hidden="true"></div>
 <div class="lk" id="lk" hidden></div>
 <div class="ts" id="ts" role="status" aria-live="polite"></div>
 
@@ -428,6 +463,7 @@ const V={
     return `<div class="rw"><h1>Transaksi</h1><button class="hbtn" onclick="go('akun')" aria-label="Akun">👤</button></div>`+chips()+`<div class="hero"><small>Total saldo</small>
       <div class="big">${h(total())}<button class="eye" onclick="hide=!hide;draw()" aria-label="Tampilkan atau sembunyikan saldo">${hide?'🙈':'👁'}</button></div>
       <div class="pp"><div><small>↓ Pemasukan</small><b>${h(sum(l,'masuk'))}</b></div><div><small>↑ Pengeluaran</small><b>${h(sum(l,'keluar'))}</b></div></div></div>`+
+      instanWidget()+
       (due.length?`<div class="card" onclick="go('motor')" style="padding:12px 16px"><div class="rw"><span>🔧 <b>${esc(due[0].s.nama)}</b>${due[0].s.kendaraan?' · '+esc(due[0].s.kendaraan):''}${due.length>1?' (+'+(due.length-1)+' lainnya)':''}</span><span class="bdg ${due[0].status}">${due[0].label}</span></div></div>`:'')+
       `<div class="card"><input class="srch" placeholder="Cari catatan atau kategori…" value="${esc(Fq.q)}" oninput="Fq.q=this.value;tl()">
       <div class="rw" style="margin-top:8px"><select class="srch" onchange="Fq.k=this.value;tl()"><option value="">Semua kategori</option>${S.cats.map(c=>`<option value="${c.id}" ${c.id==Fq.k?'selected':''}>${esc(c.nama)} (${c.tipe=='masuk'?'masuk':'keluar'})</option>`).join('')}</select>
@@ -576,41 +612,314 @@ function modal(t,b,hd=''){
   $('#mb').innerHTML=`<div class="mh"><div class="rw"><button class="x" onclick="closeM()" aria-label="Tutup">✕</button><span class="tt">${t}</span><span style="width:34px"></span></div>${hd}</div><div class="w">${b}</div>`;
   $('#md').classList.add('o');
 }
-function closeM(){$('#md').classList.remove('o')}
+function closeM(){kbClose();$('#md').classList.remove('o')}
 const del=(a,id,t)=>`<p style="text-align:center"><button class="x" onclick="if(confirm('${t}'))run('${a}',{id:'${id}'})">Hapus</button></p>`;
+
+/* ---------- keyboard uang custom (dengan tambah +) ---------- */
+let KB={target:'',expr:''};
+const kbHasOp=s=>/[+-]/.test(String(s||''));
+function kbEval(expr){
+  const s=String(expr||'').replace(/[^0-9+-]/g,'').replace(/[+-]+$/,'');
+  if(!s)return 0;
+  const t=s.match(/[+-]?[0-9]+/g)||[];
+  let sum=0;for(const x of t)sum+=Number(x);
+  return Math.max(0,Math.round(sum));
+}
+function kbFmtNum(s){
+  if(!s)return '';
+  const n=Number(s);
+  return Number.isFinite(n)?Math.round(n).toLocaleString('id-ID'):s;
+}
+function kbFmtExpr(expr){
+  const s=String(expr||'').replace(/[^0-9+-]/g,'');
+  if(!s)return '';
+  return s.replace(/[0-9]+/g,m=>kbFmtNum(m)).replace(/([+-])/g,' $1 ').replace(/\s+$/,' ');
+}
+function kbSyncTarget(){
+  const expr=KB.expr,val=expr?kbEval(expr):'';
+  const hasOp=kbHasOp(expr),fmt=kbFmtExpr(expr);
+  if(KB.target=='F_jumlah'){
+    F.jumlahExpr=expr;F.jumlah=val;
+    const d=$('#amt_disp'),s=$('#amt_sub');
+    if(d){d.textContent=fmt||'0';d.classList.toggle('ph',!fmt)}
+    if(s){s.textContent=hasOp?'= '+rp(val):(fmt?'Ketuk untuk ubah nominal':'Ketuk untuk isi nominal')}
+  }else if(KB.target=='F_biaya'){
+    F.biayaExpr=expr;F.biaya=val;
+    const d=$('#biaya_disp'),s=$('#biaya_sub');
+    if(d){d.textContent=fmt||'Opsional';d.classList.toggle('ph',!fmt)}
+    if(s){s.textContent=hasOp?'= '+rp(val):''}
+  }else if(KB.target=='R_jumlah'){
+    R.jumlahExpr=expr;R.jumlah=val;
+    const d=$('#amt_disp'),s=$('#amt_sub');
+    if(d){d.textContent=fmt||'0';d.classList.toggle('ph',!fmt)}
+    if(s){s.textContent=hasOp?'= '+rp(val):(fmt?'Ketuk untuk ubah nominal':'Ketuk untuk isi nominal')}
+  }else if(KB.target=='IP_jumlah'){
+    IP.jumlahExpr=expr;IP.jumlah=val;
+    const d=$('#ip_disp'),s=$('#ip_sub');
+    if(d){d.textContent=fmt||'0';d.classList.toggle('ph',!fmt)}
+    if(s){s.textContent=hasOp?'= '+rp(val):''}
+  }
+  const res=$('#kb .kb-res');
+  if(res)res.textContent=hasOp?'= '+rp(val||0):(expr?rp(val||0):'Ketik nominal (+ untuk tambah)');
+}
+function kbOpenFor(target){
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  let expr='';
+  if(target=='F_jumlah')expr=F.jumlahExpr!==undefined?F.jumlahExpr:(F.jumlah?String(Math.round(Number(F.jumlah)||0)||''):'');
+  else if(target=='F_biaya')expr=F.biayaExpr!==undefined?F.biayaExpr:(F.biaya?String(Math.round(Number(F.biaya)||0)||''):'');
+  else if(target=='R_jumlah')expr=R.jumlahExpr!==undefined?R.jumlahExpr:(R.jumlah?String(Math.round(Number(R.jumlah)||0)||''):'');
+  else if(target=='IP_jumlah')expr=IP.jumlahExpr!==undefined?IP.jumlahExpr:(IP.jumlah?String(Math.round(Number(IP.jumlah)||0)||''):'');
+  KB={target,expr:String(expr||'').replace(/[^0-9+-]/g,'')};
+  const el=$('#kb');
+  if(!el.innerHTML){
+    el.innerHTML=`<div class="kb-hd">
+      <span class="kb-res"></span>
+      <span class="kb-acts"><button type="button" class="kb-act" onclick="kbKey('clear')">C</button><button type="button" class="kb-done" onclick="kbKey('done')">✓ Selesai</button></span>
+    </div>
+    <div class="kb-grid">
+      <button type="button" class="kb-btn" onclick="kbKey('7')">7</button>
+      <button type="button" class="kb-btn" onclick="kbKey('8')">8</button>
+      <button type="button" class="kb-btn" onclick="kbKey('9')">9</button>
+      <button type="button" class="kb-btn kb-op" onclick="kbKey('back')" aria-label="Hapus">⌫</button>
+      <button type="button" class="kb-btn" onclick="kbKey('4')">4</button>
+      <button type="button" class="kb-btn" onclick="kbKey('5')">5</button>
+      <button type="button" class="kb-btn" onclick="kbKey('6')">6</button>
+      <button type="button" class="kb-btn kb-op" onclick="kbKey('+')" aria-label="Tambah">+</button>
+      <button type="button" class="kb-btn" onclick="kbKey('1')">1</button>
+      <button type="button" class="kb-btn" onclick="kbKey('2')">2</button>
+      <button type="button" class="kb-btn" onclick="kbKey('3')">3</button>
+      <button type="button" class="kb-btn kb-op" onclick="kbKey('-')" aria-label="Kurang">−</button>
+      <button type="button" class="kb-btn" onclick="kbKey('0')">0</button>
+      <button type="button" class="kb-btn" onclick="kbKey('00')">00</button>
+      <button type="button" class="kb-btn" onclick="kbKey('000')">000</button>
+      <button type="button" class="kb-btn kb-eq" onclick="kbKey('eq')" aria-label="Hitung">=</button>
+    </div>`;
+  }
+  el.classList.add('o');el.setAttribute('aria-hidden','false');
+  $('#md').classList.add('kbo');
+  kbSyncTarget();
+}
+function kbClose(){
+  const el=$('#kb');if(!el)return;
+  el.classList.remove('o');el.setAttribute('aria-hidden','true');
+  $('#md').classList.remove('kbo');
+  KB.target='';
+}
+function kbKey(k){
+  let e=KB.expr||'';
+  if(k=='clear'){e=''}
+  else if(k=='back'){e=e.slice(0,-1)}
+  else if(k=='+'||k=='-'){
+    if(!e)return;
+    if(/[+-]$/.test(e))e=e.slice(0,-1)+k;
+    else e+=k;
+  }else if(k=='eq'||k=='done'){
+    if(kbHasOp(e)){
+      const v=kbEval(e);
+      e=v>0?String(v):'';
+      KB.expr=e;kbSyncTarget();
+      if(k=='done')kbClose();
+      return;
+    }
+    kbClose();return;
+  }else if(/^(0|00|000|[1-9])$/.test(k)){
+    const tail=e.split(/[+-]/).pop()||'';
+    if(k=='00'||k=='000'){
+      if(!tail||tail=='0')return;
+      if(tail.length+k.length>12)return;
+      e+=k;
+    }else if(tail=='0'){
+      if(k=='0')return;
+      e=e.slice(0,-1)+k;
+    }else{
+      if(tail.length>=12)return;
+      e+=k;
+    }
+  }
+  KB.expr=e;kbSyncTarget();
+}
+['focusin','pointerdown','click'].forEach(ev=>$('#md').addEventListener(ev,e=>{if(e.target.matches&&e.target.matches('input,select,textarea'))kbClose()}));
+addEventListener('keydown',e=>{
+  const el=$('#kb');
+  if(!el||!el.classList.contains('o'))return;
+  if(document.activeElement&&document.activeElement.matches('input,select,textarea'))return;
+  if(/^[0-9]$/.test(e.key)){e.preventDefault();kbKey(e.key)}
+  else if(e.key=='+'||e.key=='-'){e.preventDefault();kbKey(e.key)}
+  else if(e.key=='Backspace'){e.preventDefault();kbKey('back')}
+  else if(e.key=='Enter'||e.key=='='){e.preventDefault();kbKey('eq')}
+  else if(e.key=='Escape'){e.preventDefault();kbClose()}
+  else if(e.key=='c'||e.key=='C'){e.preventDefault();kbKey('clear')}
+});
+
+/* ---------- pengeluaran instan ---------- */
+const INSTAN_DEF=[
+  {id:'inst_makan',nama:'Makan',ikon:'🍔',jumlah:15000,match:/makan/i},
+  {id:'inst_minum',nama:'Minum',ikon:'🥤',jumlah:5000,match:/minum|makan/i}
+];
+let IP={};
+const instanKey=()=>'celengan_instan_'+((SheetsAPI.getUser()||{}).email||'default');
+const instanBankKey=()=>'celengan_instan_bank_'+((SheetsAPI.getUser()||{}).email||'default');
+function getInstanBank(){
+  let id='';try{id=localStorage.getItem(instanBankKey())||''}catch(e){}
+  if(id&&S.banks.find(b=>b.id==id))return id;
+  return S.banks[0]?S.banks[0].id:'';
+}
+function setInstanBank(id){
+  try{localStorage.setItem(instanBankKey(),id)}catch(e){}
+  const p=$('#pl');if(p)p.remove();
+  draw();
+}
+function pickInstanBank(){
+  if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
+  const cur=getInstanBank();
+  const d=document.createElement('div');d.className='pl';d.id='pl';
+  d.onclick=e=>{if(e.target==d)d.remove()};
+  d.innerHTML=`<div class="plb"><p class="gl">Dompet bawaan pengeluaran instan</p>${S.banks.map(b=>`<button class="po ${cur==b.id?'on':''}" onclick="setInstanBank('${b.id}')">${mi(b)}<span class="g">${esc(b.nama)}</span><small>${rp(b.saldo)}</small></button>`).join('')}</div>`;
+  document.body.appendChild(d);
+}
+function getInstanList(){
+  let raw=null;try{raw=localStorage.getItem(instanKey())}catch(e){}
+  const ks=S.cats.filter(c=>c.tipe=='keluar');
+  if(raw===null){
+    const list=INSTAN_DEF.map(d=>{
+      const cat=ks.find(c=>d.match.test(c.nama))||ks[0]||{id:''};
+      return {id:d.id,nama:d.nama,ikon:d.ikon,jumlah:d.jumlah,kategori:cat.id,bank:'',catatan:d.nama};
+    });
+    if(ks.length)saveInstanList(list);
+    return list;
+  }
+  try{const arr=JSON.parse(raw);return Array.isArray(arr)?arr:[]}catch(e){return[]}
+}
+function saveInstanList(list){
+  try{localStorage.setItem(instanKey(),JSON.stringify(list))}catch(e){}
+}
+function instanWidget(){
+  const list=getInstanList(),defBank=getInstanBank();
+  return `<div class="card instan-card"><div class="rw"><div><b>⚡ Pengeluaran Instan</b><small class="mt" style="display:block;font-size:11px">Sekali klik langsung tercatat</small></div><span class="rw" style="gap:6px">${S.banks.length&&defBank?`<button class="pk instan-pk" onclick="pickInstanBank()" title="Dompet bawaan">${bm(defBank)}</button>`:''}<button class="x" style="color:var(--g);font-weight:700" onclick="instanManage()">✎ Atur</button></span></div><div class="instan-grid">${list.map(p=>{
+    const bk=p.bank&&S.banks.find(b=>b.id==p.bank)&&p.bank!=defBank?bn(p.bank):'';
+    return `<button class="instan-btn" onclick="quickExpense('${esc(p.id)}')"><span class="instan-ic">${esc(p.ikon||'⚡')}</span><span class="instan-nm">${esc(p.nama)}</span><b class="instan-amt out">-${rp(p.jumlah)}</b>${bk?`<small class="mt instan-bk">${esc(bk)}</small>`:''}</button>`;
+  }).join('')}<button class="instan-btn instan-add" onclick="instanForm()"><span>＋</span><small>Tambah</small></button></div></div>`;
+}
+function quickExpense(id){
+  if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
+  const p=getInstanList().find(x=>x.id==id);
+  if(!p)return;
+  const j=Number(p.jumlah);
+  if(!(j>0))return alert('Nominal pengeluaran instan harus lebih dari 0');
+  const bankId=(p.bank&&S.banks.find(b=>b.id==p.bank))?p.bank:getInstanBank();
+  if(!bankId)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
+  const ks=S.cats.filter(c=>c.tipe=='keluar');
+  let katId=p.kategori&&ks.find(c=>c.id==p.kategori)?p.kategori:'';
+  if(!katId){
+    const byName=ks.find(c=>c.nama.toLowerCase().includes(String(p.nama||'').toLowerCase()));
+    katId=(byName||ks[0]||{}).id||'';
+  }
+  const d={id:'i'+Math.random().toString(16).slice(2,11).padEnd(9,'0'),tipe:'keluar',bank:bankId,bank2:'',kategori:katId,jumlah:j,biaya:0,tanggal:today(),jam:nowT(),catatan:p.catatan||p.nama};
+  ym=d.tanggal.slice(0,7);tab='trx';
+  bg('addTrx',d,()=>{S.trx.push({...d});applyTrx(d,1)});
+}
+function instanManage(){
+  const list=getInstanList();
+  modal('Atur pengeluaran instan',
+    `<p class="mt" style="font-size:12px;margin-top:0">Ketuk item untuk mengedit atau menghapus. Sekali klik di menu utama langsung mencatat pengeluaran.</p>`+
+    (list.length?`<div class="grp">${list.map((p,i)=>{
+      const k=S.cats.find(c=>c.id==p.kategori);
+      const bk=p.bank&&S.banks.find(b=>b.id==p.bank)?bn(p.bank):'Dompet bawaan';
+      return `<div class="it" onclick="instanForm('${esc(p.id)}')"><div class="ic" style="background:#ffffff1f">${esc(p.ikon||'⚡')}</div><div class="g"><b>${esc(p.nama)}</b><small>${esc(k?k.nama:'Tanpa kategori')} · ${esc(bk)}</small></div><b class="out" style="margin-right:4px">-${rp(p.jumlah)}</b><span class="wa2" onclick="event.stopPropagation()"><button type="button" onclick="moveInstan(${i},-1)" ${i?'':'disabled'}>▲</button><button type="button" onclick="moveInstan(${i},1)" ${i<list.length-1?'':'disabled'}>▼</button></span></div>`;
+    }).join('')}</div>`:'<div class="card empty"><b>Belum ada tombol instan</b></div>')+
+    `<button class="sv" onclick="instanForm()">+ Tambah tombol instan</button>
+    <p style="text-align:center;margin-top:10px"><button class="x" style="color:var(--m)" onclick="resetInstan()">Reset ke bawaan (Makan &amp; Minum)</button></p>`);
+}
+function moveInstan(i,d){
+  const list=getInstanList(),j=i+d;
+  if(j<0||j>=list.length)return;
+  [list[i],list[j]]=[list[j],list[i]];
+  saveInstanList(list);instanManage();draw();
+}
+function resetInstan(){
+  if(!confirm('Kembalikan daftar pengeluaran instan ke bawaan (Makan Rp15.000 & Minum Rp5.000)?'))return;
+  try{localStorage.removeItem(instanKey())}catch(e){}
+  instanManage();draw();
+}
+function instanForm(id){
+  const p=id&&getInstanList().find(x=>x.id==id);
+  const ks=S.cats.filter(c=>c.tipe=='keluar');
+  const IK=['🍔','🥤','☕','🍚','🍜','🚌','⛽','🅿️','🛒','🧾','💊','⚡'];
+  IP=p?{...p,jumlahExpr:String(Math.round(Number(p.jumlah)||0)||'')}:{id:'',nama:'',ikon:'🍔',jumlah:'',jumlahExpr:'',kategori:(ks[0]||{}).id||'',bank:'',catatan:''};
+  modal(IP.id?'Edit pengeluaran instan':'Tambah pengeluaran instan',
+    `<div class="fr"><span>Nama tombol</span><input id="ipn" placeholder="Contoh: Makan, Kopi" value="${esc(IP.nama)}"></div>
+    <div class="fr"><span>Nominal (Rp)</span><span style="text-align:right"><button type="button" class="amt-inline ${IP.jumlahExpr?'':'ph'}" id="ip_disp" onclick="kbOpenFor('IP_jumlah')">${IP.jumlahExpr?kbFmtExpr(IP.jumlahExpr):'0'}</button><small class="mt" id="ip_sub" style="display:block;font-size:11px"></small></span></div>
+    <div class="fr"><span>Ikon</span><input id="ipi" maxlength="8" value="${esc(IP.ikon)}" style="width:90px"></div>
+    <div class="cg" style="margin:10px 0">${IK.map(e=>`<button type="button" class="ch" onclick="$('#ipi').value='${e}'">${e}</button>`).join('')}</div>
+    <div class="fr"><span>Kategori</span><select id="ipk">${ks.map(c=>`<option value="${c.id}" ${c.id==IP.kategori?'selected':''}>${esc(c.ikon||emj(c.nama))} ${esc(c.nama)}</option>`).join('')||'<option value="">Tanpa kategori</option>'}</select></div>
+    <div class="fr"><span>Dompet</span><select id="ipb"><option value="">Ikuti dompet bawaan</option>${S.banks.map(b=>`<option value="${b.id}" ${b.id==IP.bank?'selected':''}>${esc(b.nama)}</option>`).join('')}</select></div>
+    <div class="fr"><span>Catatan</span><input id="ipc" placeholder="Opsional (bawaan: nama tombol)" value="${esc(IP.catatan)}"></div>
+    <button class="sv" onclick="saveInstan('${esc(IP.id)}')">Simpan</button>
+    ${IP.id?`<p style="text-align:center"><button class="x" onclick="delInstan('${esc(IP.id)}')">Hapus tombol ini</button></p>`:''}`);
+  if(!IP.id)kbOpenFor('IP_jumlah');
+}
+function saveInstan(id){
+  const nama=$('#ipn').value.trim(),j=IP.jumlahExpr?kbEval(IP.jumlahExpr):Number(IP.jumlah);
+  if(!nama)return alert('Isi nama tombol');
+  if(!(j>0))return alert('Isi nominal lebih dari 0');
+  const item={
+    id:id||('inst_'+Math.random().toString(16).slice(2,9)),
+    nama,
+    ikon:$('#ipi').value.trim()||'⚡',
+    jumlah:j,
+    kategori:$('#ipk').value,
+    bank:$('#ipb').value,
+    catatan:$('#ipc').value.trim()
+  };
+  const list=getInstanList();
+  const idx=id?list.findIndex(x=>x.id==id):-1;
+  if(idx>=0)list[idx]=item;else list.push(item);
+  saveInstanList(list);closeM();draw();
+  toast('✓ Pengeluaran instan disimpan','ok',2000);
+}
+function delInstan(id){
+  if(!confirm('Hapus tombol pengeluaran instan ini?'))return;
+  saveInstanList(getInstanList().filter(x=>x.id!=id));
+  closeM();draw();
+}
 
 /* ---------- transaksi ---------- */
 function trxForm(id){
   const o=id&&S.trx.find(x=>x.id==id);
   if(o&&o.kategori=='adj')return delTrx(id);
-  if(o&&S.banks.length){F={id,tipe:o.tipe,bank:o.bank,bank2:o.bank2||o.bank,kat:o.kategori,jumlah:o.jumlah,tanggal:o.tanggal,jam:o.jam||nowT(),biaya:o.biaya||'',catatan:o.catatan||''};return fr()}
+  if(o&&S.banks.length){F={id,tipe:o.tipe,bank:o.bank,bank2:o.bank2||o.bank,kat:o.kategori,jumlah:o.jumlah,jumlahExpr:String(Math.round(Number(o.jumlah)||0)||''),tanggal:o.tanggal,jam:o.jam||nowT(),biaya:o.biaya||'',biayaExpr:o.biaya?String(Math.round(Number(o.biaya)||0)||''):'',catatan:o.catatan||''};return fr()}
   if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  F={tipe:'keluar',bank:S.banks[0].id,bank2:S.banks[1]?S.banks[1].id:(S.aset[0]?'a:'+S.aset[0].id:S.banks[0].id),kat:'',jumlah:'',tanggal:today(),jam:nowT(),biaya:'',catatan:''};
+  F={tipe:'keluar',bank:S.banks[0].id,bank2:S.banks[1]?S.banks[1].id:(S.aset[0]?'a:'+S.aset[0].id:S.banks[0].id),kat:'',jumlah:'',jumlahExpr:'',tanggal:today(),jam:nowT(),biaya:'',biayaExpr:'',catatan:''};
   fr();
+  kbOpenFor('F_jumlah');
 }
 function fr(){
   const tr=F.tipe=='transfer',ks=S.cats.filter(c=>c.tipe==F.tipe);
   if(!tr&&!ks.find(c=>c.id==F.kat))F.kat=ks[0]?ks[0].id:'';
-  const bo=v=>S.banks.map(b=>`<option value="${b.id}" ${b.id==v?'selected':''}>${esc(b.nama)} (${rp(b.saldo)})</option>`).join('');
-  const bo2=v=>`<optgroup label="Dompet">${bo(v)}</optgroup>`+(S.aset.length?`<optgroup label="Aset / investasi">${S.aset.map(a=>`<option value="a:${a.id}" ${('a:'+a.id)==v?'selected':''}>${esc(a.nama)} (${rp(a.nilai)})</option>`).join('')}</optgroup>`:'');
+  if(!tr&&KB.target=='F_biaya')kbClose();
+  const fmt=kbFmtExpr(F.jumlahExpr),hasOp=kbHasOp(F.jumlahExpr);
+  const bfmt=kbFmtExpr(F.biayaExpr),bhasOp=kbHasOp(F.biayaExpr);
   modal(F.id?'Edit transaksi':'Tambah transaksi',
     (tr?'':`<p class="lb">Kategori</p><div class="cg">${ks.map(c=>`<button class="ch ${c.id==F.kat?'on':''}" onclick="F.kat='${c.id}';fr()">${esc(c.ikon||emj(c.nama))} ${esc(c.nama)}</button>`).join('')}<button class="ch" onclick="newKat()">+ Baru</button></div>`)+
     `<div class="fr" style="margin-top:12px"><span>${tr?'Dari':'Akun'}</span><button class="pk" onclick="pick('F','bank')">${bm(F.bank)}</button></div>`+
     (tr?`<div class="fr"><span>Ke</span><button class="pk" onclick="pick('F','bank2',1)">${bm(F.bank2)}</button></div>`:'')+
     `<div class="fr"><span>Tanggal</span><input type="date" value="${F.tanggal}" onchange="F.tanggal=this.value"></div>
     <div class="fr"><span>Jam</span><input type="time" value="${F.jam}" onchange="F.jam=this.value"></div>
-    ${tr?`<div class="fr"><span>Biaya admin</span><input type="number" inputmode="decimal" placeholder="Opsional" value="${esc(F.biaya)}" oninput="F.biaya=this.value"></div><p class="mt" style="font-size:12px;margin:8px 0 0">Biaya admin ikut dipotong dari dompet asal. Jika tujuannya aset, nilai aset bertambah sebesar jumlah transfer.</p>`:''}
+    ${tr?`<div class="fr"><span>Biaya admin</span><span style="text-align:right"><button type="button" class="amt-inline ${bfmt?'':'ph'}" id="biaya_disp" onclick="kbOpenFor('F_biaya')">${bfmt||'Opsional'}</button><small class="mt" id="biaya_sub" style="display:block;font-size:11px">${bhasOp?'= '+rp(kbEval(F.biayaExpr)):''}</small></span></div><p class="mt" style="font-size:12px;margin:8px 0 0">Biaya admin ikut dipotong dari dompet asal. Jika tujuannya aset, nilai aset bertambah sebesar jumlah transfer.</p>`:''}
     <div class="fr"><span>Catatan</span><input placeholder="Tulis catatan" value="${esc(F.catatan)}" oninput="F.catatan=this.value"></div>
     <button class="sv" onclick="saveTrx(this)">Simpan</button>${F.id?`<p style="text-align:center"><button class="x" onclick="delTrx('${F.id}')">Hapus transaksi</button></p>`:''}`,
     `<div class="seg">${[['keluar','Pengeluaran'],['masuk','Pemasukan'],['transfer','Transfer']].map(([k,l])=>`<button class="${F.tipe==k?'on':''}" onclick="F.tipe='${k}';fr()">${l}</button>`).join('')}</div>
-    <input class="amt" type="number" inputmode="decimal" placeholder="0" value="${F.jumlah}" oninput="F.jumlah=this.value">`);
+    <div class="amt-wrap" role="button" tabindex="0" onclick="kbOpenFor('F_jumlah')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();kbOpenFor('F_jumlah')}">
+      <div class="amt ${fmt?'':'ph'}" id="amt_disp">${fmt||'0'}</div>
+      <div class="amt-sub" id="amt_sub">${hasOp?'= '+rp(kbEval(F.jumlahExpr)):(fmt?'Ketuk untuk ubah nominal':'Ketuk untuk isi nominal')}</div>
+    </div>`);
 }
 async function newKat(){
   const n=prompt('Nama kategori baru');if(!n)return;
   try{await api('saveKat',{nama:n,tipe:F.tipe});F.kat=S.cats.filter(c=>c.tipe==F.tipe).pop().id;fr()}catch(e){fail(e)}
 }
 function saveTrx(btn){
-  const tr=F.tipe=='transfer',j=Number(F.jumlah),bi=tr?Math.max(0,Number(F.biaya)||0):0;
+  const tr=F.tipe=='transfer',j=F.jumlahExpr?kbEval(F.jumlahExpr):Number(F.jumlah),bi=tr?Math.max(0,(F.biayaExpr?kbEval(F.biayaExpr):Number(F.biaya))||0):0;
   if(!(j>0))return alert('Isi jumlah lebih dari 0');
   if(tr&&F.bank==F.bank2)return alert('Dompet asal dan tujuan tidak boleh sama');
   const d={id:F.id||'i'+Math.random().toString(16).slice(2,11).padEnd(9,'0'),tipe:F.tipe,bank:F.bank,bank2:tr?F.bank2:'',kategori:tr?'':F.kat,jumlah:j,biaya:bi,tanggal:F.tanggal,jam:F.jam||nowT(),catatan:F.catatan};
@@ -753,12 +1062,13 @@ function utangDetail(id){
 function rutinForm(id){
   if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
   const r=S.rutin.find(x=>x.id==id);
-  R=r?{...r}:{id:'',nama:'',tipe:'masuk',jumlah:'',hari:25,bank:S.banks[0].id,bank2:'',kategori:'',aktif:true};
+  R=r?{...r,jumlahExpr:String(Math.round(Number(r.jumlah)||0)||'')}:{id:'',nama:'',tipe:'masuk',jumlah:'',jumlahExpr:'',hari:25,bank:S.banks[0].id,bank2:'',kategori:'',aktif:true};
   rr();
 }
 function rr(){
   const ks=S.cats.filter(c=>c.tipe==R.tipe);
   if(R.tipe!='transfer'&&!ks.find(c=>c.id==R.kategori))R.kategori=ks[0]?ks[0].id:'';if(R.tipe=='transfer'&&!R.bank2)R.bank2=S.banks.find(b=>b.id!=R.bank)?S.banks.find(b=>b.id!=R.bank).id:(S.aset[0]?'a:'+S.aset[0].id:'');
+  const fmt=kbFmtExpr(R.jumlahExpr),hasOp=kbHasOp(R.jumlahExpr);
   modal(R.id?'Edit otomatis':'Tambah otomatis',
     `<div class="fr"><span>Nama</span><input placeholder="Gaji bulanan" value="${esc(R.nama)}" oninput="R.nama=this.value"></div>
     <div class="fr"><span>Tiap tanggal</span><input type="number" inputmode="numeric" min="1" max="31" value="${esc(R.hari)}" oninput="R.hari=this.value" style="width:90px"></div>
@@ -768,10 +1078,13 @@ function rr(){
     <p class="mt" style="font-size:12px">Tanggal 29 sampai 31 otomatis menyesuaikan akhir bulan yang lebih pendek. Jika tanggal bulan ini sudah lewat, mulai berjalan bulan depan.</p>
     <button class="sv" onclick="saveRutin(this)">Simpan</button>${R.id?del('delRutin',R.id,'Hapus transaksi otomatis ini? Transaksi yang sudah tercatat tetap ada.'):''}`,
     `<div class="seg">${[['masuk','Pemasukan'],['keluar','Pengeluaran'],['transfer','Transfer']].map(([k,l])=>`<button class="${R.tipe==k?'on':''}" onclick="R.tipe='${k}';rr()">${l}</button>`).join('')}</div>
-    <input class="amt" type="number" inputmode="decimal" placeholder="0" value="${esc(R.jumlah)}" oninput="R.jumlah=this.value">`);
+    <div class="amt-wrap" role="button" tabindex="0" onclick="kbOpenFor('R_jumlah')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();kbOpenFor('R_jumlah')}">
+      <div class="amt ${fmt?'':'ph'}" id="amt_disp">${fmt||'0'}</div>
+      <div class="amt-sub" id="amt_sub">${hasOp?'= '+rp(kbEval(R.jumlahExpr)):(fmt?'Ketuk untuk ubah nominal':'Ketuk untuk isi nominal')}</div>
+    </div>`);
 }
 function saveRutin(btn){
-  const j=Number(R.jumlah),h=Math.round(Number(R.hari));
+  const j=R.jumlahExpr?kbEval(R.jumlahExpr):Number(R.jumlah),h=Math.round(Number(R.hari));
   if(!String(R.nama).trim())return alert('Isi nama');
   if(!(j>0))return alert('Isi jumlah lebih dari 0');
   if(!(h>=1&&h<=31))return alert('Tanggal harus 1 sampai 31');
