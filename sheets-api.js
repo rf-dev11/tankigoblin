@@ -20,6 +20,17 @@
   const DRIVE_APP_VAL = 'v1';
   const SHEET_TITLE = 'Celengan - Catatan Keuangan';
   const KEEP_MONTHS = 14;
+  const AI_KEY_CONFIG = 'GEMINI_API_KEY';
+  const AI_KEY_LS = 'celengan_ai_key';
+  const AI_KEY_PENDING_LS = 'celengan_ai_key_pending';
+  const GEMINI_ENDPOINTS = [
+    { host: 'gla', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent' },
+    { host: 'gla', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent' },
+    { host: 'gla', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent' },
+    { host: 'gla', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent' },
+    { host: 'vtx', url: 'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash-lite:generateContent' },
+    { host: 'vtx', url: 'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent' }
+  ];
 
   const SHEETS = {
     Config:    ['key', 'value'],
@@ -77,6 +88,7 @@
   let _sheetIds = {};   // { SheetName: numericSheetId }
   let _loaded = false;
   let _mutex = Promise.resolve();
+  let _aiKeyJustSynced = false;
 
   // Muat token Google dari localStorage jika masih berlaku (~1 jam)
   try {
@@ -459,10 +471,45 @@
     }
 
     _loaded = true;
+    await syncAiKey_();
   }
 
   function read_(name) {
     return (_tables && _tables[name]) ? _tables[name] : [];
+  }
+
+  function getConfig_(key) {
+    const row = read_('Config').find((x) => String(x.key) === String(key));
+    return row ? String(row.value || '').trim() : '';
+  }
+
+  function getAiKey() {
+    if (_loaded && _tables) {
+      const fromSheet = getConfig_(AI_KEY_CONFIG);
+      if (fromSheet) return fromSheet;
+    }
+    return String(LS.get(AI_KEY_LS, '') || '').trim();
+  }
+
+  async function syncAiKey_() {
+    const sheetKey = getConfig_(AI_KEY_CONFIG);
+    const localKey = String(LS.get(AI_KEY_LS, '') || '').trim();
+    const pending = !!LS.get(AI_KEY_PENDING_LS, false);
+
+    if (pending && localKey) {
+      if (sheetKey !== localKey) {
+        await put_('Config', { key: AI_KEY_CONFIG, value: localKey });
+      }
+      LS.del(AI_KEY_PENDING_LS);
+      LS.set(AI_KEY_LS, localKey);
+      _aiKeyJustSynced = true;
+      return;
+    }
+    if (sheetKey) {
+      LS.set(AI_KEY_LS, sheetKey);
+    } else if (localKey) {
+      LS.del(AI_KEY_LS);
+    }
   }
 
   function find_(name, id) {
@@ -637,6 +684,70 @@
     await put_('Transaksi', t);
     await applyTrx_(t, 1);
     return t.id;
+  }
+
+  async function addTrxMany_(d) {
+    const items = Array.isArray(d && d.items) ? d.items : [];
+    if (!items.length) throw new Error('Tidak ada transaksi untuk disimpan');
+    const seenIds = new Set();
+    const rows = [];
+    const bankDeltas = {};
+    const asetDeltas = {};
+    const addBank = (id, delta) => { const k = String(id); bankDeltas[k] = (bankDeltas[k] || 0) + delta; };
+    const addAset = (id, delta) => { const k = String(id); asetDeltas[k] = (asetDeltas[k] || 0) + delta; };
+
+    for (const it of items) {
+      const tipe = it.tipe;
+      if (['masuk', 'keluar', 'transfer'].indexOf(tipe) < 0) throw new Error('Jenis transaksi tidak valid');
+      const j = num_(it.jumlah);
+      if (!(j > 0)) throw new Error('Jumlah harus lebih dari 0');
+      if (!find_('Dompet', it.bank)) throw new Error('Dompet tidak ditemukan');
+      if (tipe === 'transfer') {
+        if (isA_(it.bank2)) {
+          if (!find_('Aset', String(it.bank2).slice(2))) throw new Error('Aset tujuan tidak ditemukan');
+        } else {
+          if (!find_('Dompet', it.bank2)) throw new Error('Dompet tujuan tidak ditemukan');
+          if (String(it.bank) === String(it.bank2)) throw new Error('Dompet asal dan tujuan tidak boleh sama');
+        }
+      }
+      const tgl = String(it.tanggal || today_());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) throw new Error('Format tanggal tidak valid');
+      const jam = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(it.jam || '')) ? String(it.jam) : nowT_();
+      const biaya = tipe === 'transfer' ? Math.max(0, num_(it.biaya || 0)) : 0;
+      let id = (/^i[0-9a-f]{9}$/.test(String(it.id || '')) && !find_('Transaksi', it.id) && !seenIds.has(it.id)) ? String(it.id) : newId_();
+      while (seenIds.has(id) || find_('Transaksi', id)) id = newId_();
+      seenIds.add(id);
+
+      rows.push({
+        id,
+        tanggal: tgl,
+        tipe,
+        bank: it.bank,
+        bank2: tipe === 'transfer' ? it.bank2 : '',
+        kategori: tipe === 'transfer' ? '' : (it.kategori || ''),
+        jumlah: j,
+        catatan: String(it.catatan || ''),
+        jam,
+        biaya
+      });
+
+      if (tipe === 'masuk') addBank(it.bank, j);
+      else if (tipe === 'keluar') addBank(it.bank, -j);
+      else {
+        addBank(it.bank, -j - biaya);
+        if (isA_(it.bank2)) addAset(it.bank2, j);
+        else addBank(it.bank2, j);
+      }
+    }
+
+    await appendMany_('Transaksi', rows);
+    for (const [bid, delta] of Object.entries(bankDeltas)) {
+      if (delta !== 0) await adj_(bid, delta);
+    }
+    for (const [aid, delta] of Object.entries(asetDeltas)) {
+      if (delta !== 0) await adjA_(aid, delta);
+    }
+    return rows.map((r) => r.id);
   }
 
   async function editTrx_(d) {
@@ -1003,6 +1114,8 @@
         return null;
       case 'addTrx':
         return addTrx_(d);
+      case 'addTrxMany':
+        return addTrxMany_(d);
       case 'delTrx': {
         const t = find_('Transaksi', d.id);
         if (t) {
@@ -1180,6 +1293,44 @@
     getCachedData: () => (_user && _user.email ? LS.get('celengan_data_' + _user.email, null) : null),
     saveCachedData: (data) => { if (_user && _user.email && data) LS.set('celengan_data_' + _user.email, data); },
     getSheetUrl: () => (_user && _user.sheetId ? `https://docs.google.com/spreadsheets/d/${_user.sheetId}` : ''),
+    getAiKey,
+    hasAiKey: () => !!getAiKey(),
+    hasPendingAiKey: () => !!(LS.get(AI_KEY_PENDING_LS, false) && LS.get(AI_KEY_LS, '')),
+    consumeAiKeySynced: () => { const v = _aiKeyJustSynced; _aiKeyJustSynced = false; return v; },
+    stageAiKey(key) {
+      const clean = String(key || '').trim();
+      if (!clean) return false;
+      LS.set(AI_KEY_LS, clean);
+      LS.set(AI_KEY_PENDING_LS, true);
+      return true;
+    },
+    async saveAiKey(key) {
+      const clean = String(key || '').trim();
+      if (!(_user && _user.email && _user.sheetId)) {
+        if (clean) {
+          LS.set(AI_KEY_LS, clean);
+          LS.set(AI_KEY_PENDING_LS, true);
+        } else {
+          LS.del(AI_KEY_LS);
+          LS.del(AI_KEY_PENDING_LS);
+        }
+        return { savedToSheet: false };
+      }
+      return serialized(async () => {
+        await ensureToken(true);
+        await loadAllTables(false);
+        if (clean) {
+          await put_('Config', { key: AI_KEY_CONFIG, value: clean });
+          LS.set(AI_KEY_LS, clean);
+        } else {
+          await delWhere_('Config', (o) => String(o.key) === AI_KEY_CONFIG);
+          LS.del(AI_KEY_LS);
+        }
+        LS.del(AI_KEY_PENDING_LS);
+        _aiKeyJustSynced = false;
+        return { savedToSheet: true };
+      });
+    },
 
     async signIn(onProgress, promptMode = 'select_account') {
       return serialized(async () => {
@@ -1260,12 +1411,141 @@
       _tables = null;
       _sheetIds = {};
       _loaded = false;
+      _aiKeyJustSynced = false;
       LS.del('celengan_user');
       LS.del('celengan_lic_ok');
+      if (!LS.get(AI_KEY_PENDING_LS, false)) LS.del(AI_KEY_LS);
       if (oldEmail) LS.del('celengan_data_' + oldEmail);
       if (tok && global.google && global.google.accounts && global.google.accounts.oauth2 && global.google.accounts.oauth2.revoke) {
         try { global.google.accounts.oauth2.revoke(tok, () => {}); } catch (e) {}
       }
+    },
+
+    async scanStruk(payload) {
+      const apiKey = getAiKey();
+      if (!apiKey) {
+        throw Object.assign(new Error('API Key AI belum diatur. Atur di Pengaturan → AI Scan Struk.'), { needAiKey: true });
+      }
+      if (!payload || !payload.image) {
+        throw new Error('Gambar struk tidak ditemukan.');
+      }
+
+      const cats = Array.isArray(payload.cats) ? payload.cats : [];
+      const banks = Array.isArray(payload.banks) ? payload.banks : [];
+      const today = String(payload.today || today_());
+      const prompt = [
+        'Kamu adalah asisten pencatat keuangan pribadi berbahasa Indonesia (aplikasi Celengan).',
+        'Analisis gambar struk belanja, nota, bukti pembayaran QRIS, atau bukti transfer bank/e-wallet ini dan keluarkan HANYA JSON valid sesuai format di bawah.',
+        '',
+        'ATURAN WAJIB:',
+        '1. Kelompokkan item berdasarkan kategori! Jika ada beberapa barang dalam kategori yang sama (contoh: 4 Oreo dan 1 Chitato sama-sama jajanan), GABUNGKAN menjadi 1 item/transaksi total pada kategori tersebut (misal "Jajan" atau yang paling mendekati). Jika ada barang di kategori berbeda (contoh: 2 Sabun masuk ke "Self Care" atau kategori terdekat), buat item terpisah per kategori.',
+        '2. Pilih "kategori_id" dan "kategori_nama" yang PALING COCOK dari Daftar Kategori berikut: ' + JSON.stringify(cats),
+        '3. Gunakan "tipe": "keluar" untuk pembelian/pengeluaran/transfer keluar, atau "masuk" untuk pemasukan/transfer masuk.',
+        '4. Pastikan penjumlahan semua "items[].jumlah" sama persis dengan "total_struk" (perhitungkan diskon, pajak/PPN, biaya layanan/ongkir agar totalnya pas). Semua nominal harus bilangan bulat Rupiah (integer > 0).',
+        '5. "bank_id": isi dengan "id" dari Daftar Dompet berikut HANYA jika gambar jelas menunjukkan pembayaran/transfer memakai dompet/bank/e-wallet tersebut, selain itu isi string kosong "". Daftar Dompet: ' + JSON.stringify(banks),
+        '6. "tanggal": format YYYY-MM-DD (jika tidak terbaca di struk, gunakan "' + today + '"). "jam": format HH:MM 24 jam (jika tidak terbaca, isi "").',
+        '7. "catatan": ringkasan singkat format "Nama Toko · daftar barang" (contoh: "Indomaret · 4x Oreo, 1x Chitato").',
+        '8. Jika gambar BUKAN struk/bukti transaksi atau tidak ada nominal yang bisa dibaca, kembalikan {"toko":"","tanggal":"","jam":"","bank_id":"","total_struk":0,"items":[]}.',
+        '',
+        'FORMAT JSON WAJIB:',
+        '{"toko":"","tanggal":"YYYY-MM-DD","jam":"HH:MM","bank_id":"","total_struk":0,"items":[{"tipe":"keluar","kategori_id":"","kategori_nama":"","jumlah":0,"catatan":""}]}'
+      ].join('\n');
+
+      const reqBody = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: payload.mimeType || 'image/jpeg', data: payload.image } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json'
+        }
+      };
+
+      let skipGla = false;
+      let skipVtx = false;
+      let quotaErr = false;
+      let authErr = false;
+      let lastErr = '';
+
+      for (let i = 0; i < GEMINI_ENDPOINTS.length; i++) {
+        const ep = GEMINI_ENDPOINTS[i];
+        if ((ep.host === 'gla' && skipGla) || (ep.host === 'vtx' && skipVtx)) continue;
+
+        let res;
+        let text = '';
+        try {
+          res = await fetch(ep.url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify(reqBody)
+          });
+          text = await res.text();
+        } catch (e) {
+          lastErr = (e && e.message) || 'Gagal menghubungi server Gemini.';
+          continue;
+        }
+
+        let json = null;
+        try { json = JSON.parse(text); } catch (_) {}
+
+        if (!res.ok) {
+          const apiMsg = (json && json.error && json.error.message) || text || ('HTTP ' + res.status);
+          lastErr = apiMsg;
+          if (res.status === 401 || res.status === 403 || (res.status === 400 && /api[\s_-]*key|invalid_argument/i.test(apiMsg))) {
+            authErr = true;
+            if (ep.host === 'gla') skipGla = true;
+            if (ep.host === 'vtx') skipVtx = true;
+          } else if (res.status === 429) {
+            quotaErr = true;
+          }
+          continue;
+        }
+
+        const parts = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts;
+        if (!Array.isArray(parts)) {
+          lastErr = 'Respons AI kosong atau diblokir.';
+          continue;
+        }
+
+        const rawText = parts
+          .filter((p) => p && !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('\n')
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+
+        let parsed = null;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch (_) {
+          const s = rawText.indexOf('{');
+          const e = rawText.lastIndexOf('}');
+          if (s >= 0 && e > s) {
+            try { parsed = JSON.parse(rawText.slice(s, e + 1)); } catch (__) {}
+          }
+        }
+        if (parsed && typeof parsed === 'object') {
+          return parsed;
+        }
+        lastErr = 'Format hasil AI tidak valid.';
+      }
+
+      if (quotaErr) {
+        throw new Error('Kuota API Gemini sedang habis / limit tercapai. Coba lagi nanti atau periksa kuota di Google AI Studio.');
+      }
+      if (authErr) {
+        throw Object.assign(new Error('API Key Gemini tidak valid atau ditolak. Periksa API Key di Pengaturan → AI Scan Struk.'), { needAiKey: true });
+      }
+      throw new Error(lastErr || 'Gagal memindai struk dengan AI.');
     },
 
     async call(a, d = {}) {

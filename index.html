@@ -185,6 +185,15 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
 .kb-btn{height:50px;border-radius:14px;border:0;background:var(--c2);color:var(--t);font:inherit;font-size:20px;font-weight:700;cursor:pointer;user-select:none}
 .kb-btn.kb-op{background:#0bc78d29;color:var(--g);font-size:22px}
 .kb-btn.kb-eq{background:var(--g);color:#fff;font-size:22px}
+/* scan struk AI */
+.scan-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px 14px;border-radius:14px;border:1.5px dashed #ffffff38;background:var(--c2);color:var(--t);font:inherit;font-weight:700;cursor:pointer;margin-bottom:4px}
+.scan-hd{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.scan-thumb{width:52px;height:68px;border-radius:10px;object-fit:cover;flex:none;background:var(--c2)}
+.scan-item{background:var(--c);border-radius:18px;padding:12px 14px;margin-top:10px}
+.scan-item .fr{padding:8px 0;min-height:42px}.scan-item .fr:last-child{border-bottom:0;padding-bottom:2px}
+.scan-top{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.scan-top select{background:var(--c2);color:var(--t);border:0;border-radius:10px;padding:6px 8px;font:inherit;font-size:13px;min-width:0;flex:1}
+.scan-top select:first-child{flex:0 0 auto}
 /* kalender ringkasan */
 .cal-sum{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;font-weight:700;margin:6px 0 10px}
 .cal-head,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -219,6 +228,7 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
 <button class="fab h" id="fab" aria-label="Tambah">+</button>
 <div class="md" id="md"><div id="mb"></div></div>
 <div class="kb-dock" id="kb" aria-hidden="true"></div>
+<input id="scan_file" type="file" accept="image/*" hidden onchange="onScanFile(this)">
 <div class="lk" id="lk" hidden></div>
 <div class="ts" id="ts" role="status" aria-live="polite"></div>
 
@@ -348,7 +358,7 @@ async function reconnectGoogle(forceSelect=false){
     await SheetsAPI.verifySessionLicense();
     qf=false;
     if(Q.length){await pump();}
-    else{await api('getAll');draw();toast('✓ Tersinkron dengan Google Drive','ok',2200);}
+    else{await api('getAll');draw();if(!notifyAiKeySynced())toast('✓ Tersinkron dengan Google Drive','ok',2200);}
   }catch(e){
     if(e.needLicense)return licenseUI('');
     toast('✕ '+esc(e.message)+' <button class="x" style="padding:2px 6px;color:var(--p)" onclick="reconnectGoogle(1)">Coba lagi</button>','bad',0);
@@ -358,6 +368,21 @@ addEventListener('beforeunload',e=>{if(Q.length||qb){e.preventDefault();e.return
 function delTrx(id){
   if(!confirm('Hapus transaksi ini? Saldo akan dikembalikan.'))return;
   run('delTrx',{id},0,()=>{const t=S.trx.find(x=>x.id==id);if(t){applyTrx(t,-1);S.trx=S.trx.filter(x=>x!=t)}});
+}
+function captureHashAiKey(){
+  const m=String(location.hash||'').match(/^#setkey=([^&]+)/i);
+  if(!m)return false;
+  let key='';
+  try{key=decodeURIComponent(m[1]).trim();}catch(_){key=m[1].trim();}
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(_){}
+  return key?SheetsAPI.stageAiKey(key):false;
+}
+function notifyAiKeySynced(){
+  if(SheetsAPI.consumeAiKeySynced()){
+    toast('✓ API Key AI otomatis tersimpan ke Google Sheet!','ok',3400);
+    return true;
+  }
+  return false;
 }
 
 async function init(){
@@ -375,7 +400,7 @@ async function init(){
   else{$('#ap').innerHTML='<div class="ld"><b>Memuat data dari Google Drive…</b></div>';}
   try{
     await SheetsAPI.verifySessionLicense();
-    await api('getAll');draw(cached?'':'x');
+    await api('getAll');draw(cached?'':'x');notifyAiKeySynced();
   }catch(e){
     if(e.needLicense)return licenseUI('');
     if(e.auth||e.oauth){
@@ -392,6 +417,7 @@ function googleLoginUI(msg='',status=''){
   $('#lk').innerHTML=`<div class="lkb"><div class="lg">💸💰</div><h1>Celengan</h1>
     <p class="mt" style="margin:0 0 14px">Catatan keuangan pribadi. Data otomatis disimpan di Google Sheet milik Anda sendiri.</p>
     ${u&&u.email?`<div class="upill">${esc(u.email)}</div>`:''}
+    ${SheetsAPI.hasPendingAiKey()?'<div class="upill" style="color:var(--g)">🤖 API Key AI siap disimpan otomatis setelah login</div>':''}
     ${okCfg?'':`<div class="gcfg"><b style="font-size:13px">Pengaturan Developer (Sekali saja)</b>
       <p class="mt" style="font-size:12px;margin:4px 0">Tempel Google OAuth Client ID Anda, atau isi di file <code>sheets-api.js</code>.</p>
       <input id="gcid" placeholder="xxxx.apps.googleusercontent.com" value="${esc(SheetsAPI.getClientId().startsWith('GANTI_')?'':SheetsAPI.getClientId())}">
@@ -424,7 +450,7 @@ async function submitLicenseKey(){
     const res=await SheetsAPI.activateLicense(code,s=>licenseUI('',s));
     await api('login');
     busy=false;$('#lk').hidden=true;draw('x');
-    toast(res.isNew?'✓ Lisensi aktif & Sheet dibuat di Drive Anda!':'✓ Lisensi berhasil diaktifkan!','ok',3200);
+    if(!notifyAiKeySynced())toast(res.isNew?'✓ Lisensi aktif & Sheet dibuat di Drive Anda!':'✓ Lisensi berhasil diaktifkan!','ok',3200);
   }catch(e){
     busy=false;licenseUI(e.message||'Gagal mengaktifkan lisensi.');
   }
@@ -440,7 +466,7 @@ async function startGoogleLogin(resume=false){
     const res=await SheetsAPI.signIn(s=>googleLoginUI('',s),resume?'':'select_account');
     await api('login');
     busy=false;$('#lk').hidden=true;draw('x');
-    if(res.isNew)toast('✓ Sheet baru dibuat di Google Drive Anda!','ok',3200);
+    if(!notifyAiKeySynced()&&res.isNew)toast('✓ Sheet baru dibuat di Google Drive Anda!','ok',3200);
   }catch(e){
     busy=false;
     if(e.needLicense)return licenseUI('');
@@ -616,6 +642,7 @@ const V={
       ['dompet','👛','#3b82f6','Dompet',S.banks.length+' dompet'],
       ['kat','🏷️','#a855f7','Kategori',S.cats.length+' kategori'],
       ['rutin','🔁','#0bc78d','Transaksi otomatis',S.rutin.filter(r=>r.aktif).length+' aktif']].map(rw).join('')}
+      <div class="row2" onclick="aiKeyForm()"><div class="ic" style="background:#0bc78d33">🤖</div><span class="g">AI Scan Struk</span><span class="mt">${SheetsAPI.hasAiKey()?'Aktif':'Belum diatur'}</span><span class="chev">›</span></div>
       <div class="row2" onclick="openSheet()"><div class="ic" style="background:#22c55e33">📊</div><span class="g">Google Sheet saya</span><span class="mt">Buka</span><span class="chev">›</span></div></div>
       <p class="gl">Tampilan</p><div class="grp">${rw(['tema','🎨','#ffd60a','Tema warna',TEMA[tema][0]])}</div><p class="gl">Keamanan</p><div class="grp">
       <div class="row2" onclick="logoutGoogle()"><div class="ic" style="background:#f59e0b33">🚪</div><div class="g"><b>Keluar akun Google</b><small class="mt" style="display:block">${esc(u.email||'')}</small></div><span class="chev">›</span></div></div>
@@ -839,6 +866,7 @@ function fr(){
   const fmt=kbFmtExpr(F.jumlahExpr),hasOp=kbHasOp(F.jumlahExpr);
   const bfmt=kbFmtExpr(F.biayaExpr),bhasOp=kbHasOp(F.biayaExpr);
   modal(F.id?'Edit transaksi':'Tambah transaksi',
+    (!F.id?`<button type="button" class="scan-btn" onclick="openScanPicker()">📷 Scan Struk pakai AI</button>`:'')+
     (tr?'':`<p class="lb">Kategori</p><div class="cg">${ks.map(c=>`<button class="ch ${c.id==F.kat?'on':''}" onclick="F.kat='${c.id}';fr()">${esc(c.ikon||emj(c.nama))} ${esc(c.nama)}</button>`).join('')}<button class="ch" onclick="newKat()">+ Baru</button></div>`)+
     `<div class="fr" style="margin-top:12px"><span>${tr?'Dari':'Akun'}</span><button class="pk" onclick="pick('F','bank')">${bm(F.bank)}</button></div>`+
     (tr?`<div class="fr"><span>Ke</span><button class="pk" onclick="pick('F','bank2',1)">${bm(F.bank2)}</button></div>`:'')+
@@ -864,6 +892,245 @@ function saveTrx(btn){
   const d={id:F.id||genId(),tipe:F.tipe,bank:F.bank,bank2:tr?F.bank2:'',kategori:tr?'':F.kat,jumlah:j,biaya:bi,tanggal:F.tanggal,jam:F.jam||nowT(),catatan:F.catatan};
   ym=F.tanggal.slice(0,7);tab='trx';
   F.id?run('editTrx',d,btn,()=>{const o=S.trx.find(x=>x.id==d.id);if(o){applyTrx(o,-1);S.trx=S.trx.filter(x=>x!=o)}S.trx.push({...d});applyTrx(d,1)}):run('addTrx',d,btn,()=>{S.trx.push({...d});applyTrx(d,1)});
+}
+
+/* ---------- scan struk AI ---------- */
+let SR=null,scanSeq=0;
+function aiKeyForm(afterScan=false){
+  const cur=SheetsAPI.getAiKey();
+  const mask=cur?(cur.length>10?cur.slice(0,6)+'••••••'+cur.slice(-4):'••••••'):'';
+  modal('AI Scan Struk',
+    `<div class="card">
+      <b class="${cur?'in':''}">${cur?'✓ Aktif ('+esc(mask)+')':'Belum diatur'}</b>
+      <small class="mt" style="display:block;margin-top:4px">${cur
+        ?'Tersimpan di tab Config Google Sheet Anda (otomatis ikut saat buka di perangkat lain).'
+        :'Tempel API Key Gemini sekali saja. Key disimpan otomatis di tab Config Google Sheet pribadi Anda (tanpa perlu buka Apps Script).'}</small>
+    </div>
+    <div class="fr"><span>API Key</span><input id="aik" type="password" autocomplete="off" placeholder="Tempel API Key (AQ.xxx… / AIza…)"></div>
+    <button type="button" class="sv" onclick="saveAiKeyUI(this,${afterScan?'true':'false'})">Simpan ke Google Sheet</button>
+    ${cur?`<button type="button" class="scan-btn" style="margin-top:10px" onclick="copyAiSetupLink()">📋 Salin link setup 1x klik (user lain)</button>
+    <p style="text-align:center"><button type="button" class="x" style="color:var(--r)" onclick="delAiKeyUI(this)">Hapus API Key</button></p>`:''}`);
+}
+async function saveAiKeyUI(btn,afterScan=false){
+  const v=($('#aik').value||'').trim();
+  if(!v)return alert('Masukkan API Key Gemini terlebih dahulu.');
+  const prev=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML=SP+' Menyimpan…';
+  try{
+    await SheetsAPI.saveAiKey(v);
+    closeM();draw();
+    if(afterScan){
+      trxForm();
+      toast('✓ API Key tersimpan! Ketuk Scan Struk pakai AI.','ok',3400);
+    }else{
+      toast('✓ API Key AI tersimpan ke Google Sheet!','ok',2800);
+    }
+  }catch(e){
+    btn.disabled=false;btn.innerHTML=prev;
+    fail(e);
+  }
+}
+function copyAiSetupLink(){
+  const k=SheetsAPI.getAiKey();
+  if(!k)return;
+  const url=location.origin+location.pathname+'#setkey='+encodeURIComponent(k);
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url)
+      .then(()=>toast('✓ Link setup disalin! Kirim ke user lain untuk sekali klik.','ok',3400))
+      .catch(()=>prompt('Salin link setup AI ini:',url));
+  }else{
+    prompt('Salin link setup AI ini:',url);
+  }
+}
+async function delAiKeyUI(btn){
+  if(!confirm('Hapus API Key AI dari Google Sheet Anda?'))return;
+  const prev=btn.innerHTML;
+  btn.disabled=true;btn.innerHTML=SP+' Menghapus…';
+  try{
+    await SheetsAPI.saveAiKey('');
+    closeM();draw();
+    toast('✓ API Key AI dihapus','ok',2400);
+  }catch(e){
+    btn.disabled=false;btn.innerHTML=prev;
+    fail(e);
+  }
+}
+function openScanPicker(){
+  if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
+  kbClose();
+  if(!SheetsAPI.hasAiKey())return aiKeyForm(true);
+  $('#scan_file').click();
+}
+const prepStrukImg=f=>new Promise((ok,no)=>{
+  const i=new Image(),u=URL.createObjectURL(f);
+  i.onload=()=>{
+    const r=Math.min(1,1024/i.width,1600/i.height),w=Math.max(1,Math.round(i.width*r)),h=Math.max(1,Math.round(i.height*r));
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const x=c.getContext('2d');
+    x.fillStyle='#fff';x.fillRect(0,0,w,h);
+    x.drawImage(i,0,0,w,h);
+    URL.revokeObjectURL(u);
+    const dataUrl=c.toDataURL('image/jpeg',.78);
+    ok({dataUrl,base64:dataUrl.replace(/^data:[^;]+;base64,/,''),mimeType:'image/jpeg'});
+  };
+  i.onerror=()=>{URL.revokeObjectURL(u);no(Error('Gambar struk tidak bisa dibaca'))};
+  i.src=u;
+});
+function normalizeScan(data,thumb){
+  const d=data||{};
+  const tgl=/^\d{4}-\d{2}-\d{2}$/.test(String(d.tanggal||''))?String(d.tanggal):today();
+  const jam=/^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.jam||''))?String(d.jam):nowT();
+  const bank=(d.bank_id&&S.banks.find(b=>b.id==d.bank_id))?String(d.bank_id):defBankId();
+  const toko=String(d.toko||'').trim();
+  const totalStruk=Math.max(0,Math.round(Number(d.total_struk)||0));
+  const raw=Array.isArray(d.items)?d.items:[];
+  const items=[];
+  for(const it of raw){
+    const jumlah=Math.round(Number(it&&it.jumlah)||0);
+    if(!(jumlah>0))continue;
+    const tipe=it.tipe==='masuk'?'masuk':'keluar';
+    const ks=S.cats.filter(c=>c.tipe==tipe);
+    const kid=String(it.kategori_id||'').trim(),knm=String(it.kategori_nama||'').trim().toLowerCase();
+    const hit=ks.find(c=>c.id==kid)
+      ||ks.find(c=>c.nama.toLowerCase()==knm||c.nama.toLowerCase()==kid.toLowerCase())
+      ||ks.find(c=>/lainnya|belanja/i.test(c.nama))
+      ||ks[0];
+    const catatan=String(it.catatan||'').trim()||toko||'Scan struk';
+    items.push({tipe,kat:hit?hit.id:'',jumlah,catatan});
+  }
+  return {thumb,toko,tanggal:tgl,jam,bank,totalStruk,items};
+}
+async function onScanFile(inp){
+  const f=inp.files&&inp.files[0];inp.value='';
+  if(!f)return;
+  const seq=++scanSeq;
+  let img=null;
+  try{
+    img=await prepStrukImg(f);
+    if(seq!==scanSeq)return;
+    modal('Memindai struk…',
+      `<div class="card"><div class="scan-hd"><img class="scan-thumb" src="${img.dataUrl}" alt=""><div class="g"><b>${SP} Membaca struk…</b><small class="mt" style="display:block;margin-top:4px">AI sedang membaca struk &amp; mengelompokkan kategori…</small></div></div></div>
+      <button type="button" class="x" style="width:100%;color:var(--m)" onclick="scanSeq++;closeM()">Batal</button>`);
+    const res=await SheetsAPI.scanStruk({
+      image:img.base64,
+      mimeType:img.mimeType,
+      cats:S.cats.map(c=>({id:c.id,nama:c.nama,tipe:c.tipe})),
+      banks:S.banks.map(b=>({id:b.id,nama:b.nama,tipe:b.tipe||'Bank'})),
+      today:today()
+    });
+    if(seq!==scanSeq)return;
+    const norm=normalizeScan(res,img.dataUrl);
+    if(!norm.items.length){
+      modal('Struk tidak terbaca',
+        `<div class="card"><p class="out" style="margin-top:0"><b>Struk tidak terbaca atau nominal tidak ditemukan.</b></p><p class="mt" style="margin-bottom:0">Coba ambil foto lebih jelas atau masukkan transaksi secara manual.</p></div>
+        <button type="button" class="sv" onclick="openScanPicker()">📷 Foto ulang</button>
+        <p style="text-align:center"><button type="button" class="x" style="color:var(--g)" onclick="trxForm()">Input manual</button></p>`);
+      return;
+    }
+    SR=norm;
+    scanReviewModal();
+  }catch(e){
+    if(seq!==scanSeq)return;
+    if(e&&(e.auth||e.oauth))return fail(e);
+    if(e&&e.needAiKey){
+      modal('API Key AI Bermasalah',
+        `<div class="card"><p class="out" style="margin-top:0"><b>${esc(e.message)}</b></p><p class="mt" style="margin-bottom:0">Periksa atau masukkan ulang API Key Gemini Anda.</p></div>
+        <button type="button" class="sv" onclick="aiKeyForm(true)">⚙️ Atur API Key AI</button>
+        <p style="text-align:center"><button type="button" class="x" style="color:var(--m)" onclick="closeM()">Tutup</button></p>`);
+      return;
+    }
+    modal('Gagal memindai struk',
+      `<div class="card"><p class="out" style="margin-top:0"><b>${esc((e&&e.message)||'Terjadi kesalahan saat memindai struk.')}</b></p>
+      ${img?`<div class="scan-hd" style="margin:8px 0 0"><img class="scan-thumb" src="${img.dataUrl}" alt=""><small class="mt">Anda dapat mencoba ulang foto struk atau input manual.</small></div>`:''}</div>
+      <button type="button" class="sv" onclick="openScanPicker()">📷 Coba lagi</button>
+      <p style="text-align:center"><button type="button" class="x" style="color:var(--g)" onclick="trxForm()">Input manual</button></p>`);
+  }
+}
+function scanUpdateTot(){
+  if(!SR)return;
+  const tot=SR.items.reduce((a,x)=>a+(Number(x.jumlah)||0),0);
+  const t=$('#sr_tot'),s=$('#sr_sub');
+  if(t)t.textContent=rp(tot);
+  if(s)s.textContent=`${SR.items.length} transaksi · cek hasil AI lalu tekan ACC`+(SR.totalStruk&&SR.totalStruk!==tot?' (total struk '+rp(SR.totalStruk)+')':'');
+}
+function pickScanBank(){
+  if(!SR||!S.banks.length)return;
+  const d=document.createElement('div');d.className='pl';d.id='pl';
+  d.onclick=e=>{if(e.target==d)d.remove()};
+  d.innerHTML=`<div class="plb"><p class="gl">Pilih dompet</p>${S.banks.map(b=>`<button class="po ${SR.bank==b.id?'on':''}" onclick="SR.bank='${esc(b.id)}';$('#pl').remove();scanReviewModal()">${mi(b)}<span class="g">${esc(b.nama)}</span><small>${rp(b.saldo)}</small></button>`).join('')}</div>`;
+  document.body.appendChild(d);
+}
+function scanMergeAll(){
+  if(!SR||SR.items.length<=1)return;
+  const tot=SR.items.reduce((a,x)=>a+(Number(x.jumlah)||0),0);
+  const big=SR.items.reduce((a,x)=>(Number(x.jumlah)||0)>(Number(a.jumlah)||0)?x:a,SR.items[0]);
+  const toko=SR.toko;
+  const notes=[...new Set(SR.items.map(x=>{
+    let n=String(x.catatan||'').trim();
+    if(toko&&n.toLowerCase().startsWith(toko.toLowerCase()+' · '))n=n.slice(toko.length+3).trim();
+    return n;
+  }).filter(Boolean))];
+  let merged=notes.join(', ');
+  if(toko&&merged&&!merged.toLowerCase().startsWith(toko.toLowerCase()))merged=toko+' · '+merged;
+  SR.items=[{tipe:big.tipe,kat:big.kat,jumlah:tot,catatan:merged||toko||'Scan struk'}];
+  scanReviewModal();
+}
+function scanAddRow(){
+  if(!SR)return;
+  const defK=(S.cats.find(c=>c.tipe=='keluar')||{}).id||'';
+  SR.items.push({tipe:'keluar',kat:defK,jumlah:0,catatan:SR.toko||''});
+  scanReviewModal();
+}
+function scanReviewModal(){
+  if(!SR)return;
+  const tot=SR.items.reduce((a,x)=>a+(Number(x.jumlah)||0),0);
+  modal('ACC Scan Struk',
+    `<div class="scan-hd"><img class="scan-thumb" src="${SR.thumb}" alt=""><div class="g"><b>${esc(SR.toko||'Struk terdeteksi')}</b><small class="mt" style="display:block">Pastikan kategori &amp; nominal sesuai</small></div><button type="button" class="pk" style="font-size:12px" onclick="openScanPicker()">📷 Scan ulang</button></div>
+    <div class="fr"><span>Dompet</span><button type="button" class="pk" onclick="pickScanBank()">${bm(SR.bank)}</button></div>
+    <div class="fr"><span>Tanggal</span><input type="date" value="${SR.tanggal}" onchange="SR.tanggal=this.value"></div>
+    <div class="fr"><span>Jam</span><input type="time" value="${SR.jam}" onchange="SR.jam=this.value"></div>
+    <div class="rw" style="margin-top:14px"><b>Daftar transaksi (${SR.items.length})</b>${SR.items.length>1?`<button type="button" class="x" style="color:var(--g);font-size:13px;padding:2px 6px" onclick="scanMergeAll()">Gabung jadi 1</button>`:''}</div>`+
+    SR.items.map((it,i)=>{
+      const ks=S.cats.filter(c=>c.tipe==it.tipe);
+      if(!ks.find(c=>c.id==it.kat))it.kat=ks[0]?ks[0].id:'';
+      return `<div class="scan-item">
+        <div class="scan-top">
+          <select onchange="SR.items[${i}].tipe=this.value;scanReviewModal()"><option value="keluar" ${it.tipe=='keluar'?'selected':''}>Pengeluaran</option><option value="masuk" ${it.tipe=='masuk'?'selected':''}>Pemasukan</option></select>
+          <select onchange="SR.items[${i}].kat=this.value">${ks.map(c=>`<option value="${c.id}" ${c.id==it.kat?'selected':''}>${esc(c.ikon||emj(c.nama))} ${esc(c.nama)}</option>`).join('')||'<option value="">Tanpa kategori</option>'}</select>
+          ${SR.items.length>1?`<button type="button" class="x" style="padding:2px 6px" onclick="SR.items.splice(${i},1);scanReviewModal()" aria-label="Hapus baris">✕</button>`:''}
+        </div>
+        <div class="fr"><span>Nominal</span><input type="number" inputmode="decimal" value="${it.jumlah||''}" placeholder="0" oninput="SR.items[${i}].jumlah=Number(this.value)||0;scanUpdateTot()"></div>
+        <div class="fr"><span>Catatan</span><input value="${esc(it.catatan)}" placeholder="Catatan" oninput="SR.items[${i}].catatan=this.value"></div>
+      </div>`;
+    }).join('')+
+    `<p style="margin:10px 0 0"><button type="button" class="x" style="color:var(--g);font-weight:700;padding:4px 0" onclick="scanAddRow()">+ Tambah baris</button></p>
+    <button class="sv" onclick="commitScan(this)">✓ ACC &amp; Masuk (${SR.items.length} transaksi)</button>
+    <p style="text-align:center"><button type="button" class="x" style="color:var(--m)" onclick="closeM()">Batal</button></p>`,
+    `<div class="amt" id="sr_tot">${rp(tot)}</div>
+    <div class="amt-sub" id="sr_sub">${SR.items.length} transaksi · cek hasil AI lalu tekan ACC${SR.totalStruk&&SR.totalStruk!==tot?' (total struk '+rp(SR.totalStruk)+')':''}</div>`);
+}
+function commitScan(btn){
+  if(!SR||!SR.items.length)return;
+  if(!SR.bank||!S.banks.find(b=>b.id==SR.bank))return alert('Pilih dompet terlebih dahulu');
+  for(const it of SR.items){if(!(Number(it.jumlah)>0))return alert('Pastikan semua nominal lebih dari 0');}
+  const tgl=/^\d{4}-\d{2}-\d{2}$/.test(String(SR.tanggal||''))?SR.tanggal:today();
+  const jam=/^([01]\d|2[0-3]):[0-5]\d$/.test(String(SR.jam||''))?SR.jam:nowT();
+  const rows=SR.items.map(it=>({
+    id:genId(),
+    tipe:it.tipe=='masuk'?'masuk':'keluar',
+    bank:SR.bank,
+    bank2:'',
+    kategori:it.kat||'',
+    jumlah:Math.round(Number(it.jumlah)),
+    biaya:0,
+    tanggal:tgl,
+    jam,
+    catatan:String(it.catatan||'').trim()
+  }));
+  ym=tgl.slice(0,7);tab='trx';
+  run('addTrxMany',{items:rows},btn,()=>{
+    rows.forEach(t=>{S.trx.push({...t});applyTrx(t,1)});
+  });
 }
 
 /* ---------- dompet / bank ---------- */
@@ -1265,6 +1532,16 @@ addEventListener('touchend',e=>{const t=e.changedTouches[0];
   if(tab=='akun'&&sub=='set'&&pg&&!$('#md').classList.contains('o')&&tx<40&&t.clientX-tx>80&&Math.abs(t.clientY-ty)<60)back()},{passive:true});
 const FA={trx:()=>trxForm(),dash:()=>trxForm(),motor:()=>serviceForm(),target:()=>targetForm(),dompet:()=>bankForm(),aset:()=>asetForm(),utang:()=>utangForm(),kat:()=>katForm('','keluar'),rutin:()=>rutinForm()};
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+addEventListener('hashchange',async()=>{
+  if(!captureHashAiKey())return;
+  if(SheetsAPI.hasUser()&&SheetsAPI.hasToken()){
+    try{await SheetsAPI.saveAiKey(SheetsAPI.getAiKey());draw();toast('✓ API Key AI otomatis tersimpan ke Google Sheet!','ok',3400);}
+    catch(e){fail(e);}
+  }else if(!SheetsAPI.hasUser()){
+    googleLoginUI();
+  }
+});
+captureHashAiKey();
 init();
 </script>
 <script src="dompet.js"></script>

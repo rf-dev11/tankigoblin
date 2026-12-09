@@ -85,7 +85,7 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 [data-gaya=kaca]{--bg:#e4f3fb}
 [data-gaya=kaca] body{background:radial-gradient(circle at 12% 8%,#7fd8f5aa 0,#0000 42%),radial-gradient(circle at 90% 28%,#fdc22e88 0,#0000 38%),radial-gradient(circle at 25% 92%,#5ce1d099 0,#0000 45%) fixed,#e4f3fb}
 [data-gaya=kaca] *{border-color:#ffffffb8!important;border-width:1px!important;box-shadow:none!important}
-[data-gaya=kaca] :is(.card,.grp,nav,.ts,.plb,.pk,.po,.srch,.chip,.ch,.seg,.eye,.amt-inline,.kb-btn,.cal-cell){background:#ffffff59;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+[data-gaya=kaca] :is(.card,.grp,nav,.ts,.plb,.pk,.po,.srch,.chip,.ch,.seg,.eye,.amt-inline,.kb-btn,.cal-cell,.scan-btn,.scan-item){background:#ffffff59;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
 [data-gaya=kaca] :is(.card,.grp,nav,.wc,.hero){box-shadow:0 8px 28px #0b22301f!important}
 [data-gaya=kaca] .hero{background:color-mix(in srgb,var(--p) 82%,#0000)}
 [data-gaya=kaca] :is(.chip.on,.ch.on,.po.on,nav .on,.kb-btn.kb-op,.cal-cell.sel){background:#fdc22ecc}
@@ -137,5 +137,10 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 .cal-cell.today{background:#fff;border:2px solid var(--g)}
 .cal-cell.sel{background:var(--y);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
 .cal-det{border-top:2px solid #0b22301f}
-
+/* scan struk AI */
+.scan-btn{background:var(--y);color:var(--ink);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.scan-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+.scan-item{background:#fff;border:var(--bd);box-shadow:3px 3px 0 var(--ink)}
+.scan-thumb{border:2px solid var(--ink)}
+.scan-top select{background:var(--c2);color:var(--ink);border:1.5px solid var(--ink);border-radius:10px;padding:5px 8px;font:inherit;font-size:13px;font-weight:600;max-width:none;min-width:0}
 
