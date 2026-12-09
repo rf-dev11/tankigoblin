@@ -28,7 +28,7 @@
     Transaksi: ['id', 'tanggal', 'tipe', 'bank', 'bank2', 'kategori', 'jumlah', 'catatan', 'jam', 'biaya'],
     Anggaran:  ['id', 'kategori', 'jumlah', 'bulan'],
     Aset:      ['id', 'nama', 'nilai', 'grup', 'aktif'],
-    Utang:     ['id', 'tipe', 'nama', 'jumlah', 'sisa', 'catatan', 'tempo'],
+    Utang:     ['id', 'tipe', 'nama', 'jumlah', 'sisa', 'catatan', 'tempo', 'bank'],
     Rutin:     ['id', 'nama', 'tipe', 'jumlah', 'hari', 'bank', 'kategori', 'aktif', 'terakhir', 'bank2'],
     Target:    ['id', 'nama', 'jumlah', 'sumber', 'tenggat'],
     Service:   ['id', 'nama', 'kendaraan', 'hari', 'km_int', 'tgl', 'km', 'biaya', 'bank', 'kategori', 'catatan'],
@@ -42,7 +42,7 @@
     Transaksi: ['id', 'tanggal', 'bank', 'bank2', 'kategori', 'jam'],
     Anggaran: ['id', 'kategori', 'bulan'],
     Aset: ['id'],
-    Utang: ['id', 'tempo'],
+    Utang: ['id', 'tempo', 'bank'],
     Target: ['id', 'sumber', 'tenggat'],
     Service: ['id', 'tgl', 'bank', 'kategori'],
     Riwayat: ['id'],
@@ -643,6 +643,7 @@
     const t = find_('Transaksi', d.id);
     if (!t) throw new Error('Transaksi tidak ditemukan');
     if (t.kategori === 'adj') throw new Error('Penyesuaian saldo tidak bisa diedit, hapus saja');
+    if (t.kategori === 'utang') throw new Error('Transaksi utang tidak bisa diedit, hapus saja atau kelola di menu Utang');
     const snapshot = cleanRow(t);
     await applyTrx_(snapshot, -1);
     await del_('Transaksi', d.id);
@@ -741,15 +742,88 @@
     const nama = String(d.nama || '').trim();
     const j = num_(d.jumlah);
     if (!nama || !(j > 0)) throw new Error('Isi nama dan jumlah');
+    const tipe = d.tipe === 'beri' ? 'beri' : 'pinjam';
+    const bank = String(d.bank || '');
+    if (bank && !find_('Dompet', bank)) throw new Error('Dompet tidak ditemukan');
+    const tgl = /^\d{4}-\d{2}-\d{2}$/.test(String(d.tanggal || '')) ? String(d.tanggal) : today_();
+    const catatan = String(d.catatan || '').trim();
+    const id = (/^i[0-9a-f]{9}$/.test(String(d.id || '')) && !find_('Utang', d.id)) ? d.id : newId_();
     await put_('Utang', {
-      id: newId_(),
-      tipe: d.tipe === 'beri' ? 'beri' : 'pinjam',
+      id,
+      tipe,
       nama,
       jumlah: j,
       sisa: j,
-      catatan: String(d.catatan || ''),
-      tempo: String(d.tempo || '')
+      catatan,
+      tempo: String(d.tempo || ''),
+      bank
     });
+    if (bank) {
+      await addTrx_({
+        id: d.trxId,
+        tipe: tipe === 'beri' ? 'keluar' : 'masuk',
+        bank,
+        kategori: 'utang',
+        jumlah: j,
+        tanggal: tgl,
+        jam: d.jam || nowT_(),
+        catatan: (tipe === 'beri' ? 'Meminjamkan ke ' : 'Pinjam dari ') + nama + (catatan ? ' · ' + catatan : '')
+      });
+    }
+    return id;
+  }
+
+  async function bayarUtang_(d) {
+    const u = find_('Utang', d.id);
+    const j = num_(d.jumlah);
+    if (!u) throw new Error('Data utang tidak ditemukan');
+    if (!(j > 0)) throw new Error('Jumlah harus lebih dari 0');
+    const sisa = Number(u.sisa) || 0;
+    if (!(sisa > 0)) throw new Error('Utang sudah lunas');
+    if (j > sisa) throw new Error('Jumlah melebihi sisa utang');
+    const bank = String(d.bank || '');
+    if (bank && !find_('Dompet', bank)) throw new Error('Dompet tidak ditemukan');
+    const tgl = /^\d{4}-\d{2}-\d{2}$/.test(String(d.tanggal || '')) ? String(d.tanggal) : today_();
+    const c = cleanRow(u);
+    c.sisa = Math.max(0, Math.round((sisa - j) * 100) / 100);
+    await put_('Utang', c);
+    if (bank) {
+      await addTrx_({
+        id: d.trxId,
+        tipe: c.tipe === 'beri' ? 'masuk' : 'keluar',
+        bank,
+        kategori: 'utang',
+        jumlah: j,
+        tanggal: tgl,
+        jam: d.jam || nowT_(),
+        catatan: (c.tipe === 'beri' ? 'Pelunasan piutang: ' : 'Bayar utang: ') + c.nama
+      });
+    }
+    return c.id;
+  }
+
+  async function delUtang_(d) {
+    const u = find_('Utang', d.id);
+    if (!u) return null;
+    const c = cleanRow(u);
+    const sisa = Number(c.sisa) || 0;
+    const revert = !!d.revert;
+    const bank = revert ? String(d.bank || c.bank || '') : '';
+    if (revert && sisa > 0 && bank && !find_('Dompet', bank)) throw new Error('Dompet tidak ditemukan');
+    const tgl = /^\d{4}-\d{2}-\d{2}$/.test(String(d.tanggal || '')) ? String(d.tanggal) : today_();
+    await del_('Utang', d.id);
+    if (revert && sisa > 0 && bank) {
+      await addTrx_({
+        id: d.trxId,
+        tipe: c.tipe === 'beri' ? 'masuk' : 'keluar',
+        bank,
+        kategori: 'utang',
+        jumlah: sisa,
+        tanggal: tgl,
+        jam: d.jam || nowT_(),
+        catatan: (c.tipe === 'beri' ? 'Batal pinjamkan: ' : 'Batal pinjam: ') + c.nama
+      });
+    }
     return null;
   }
 
@@ -984,19 +1058,10 @@
         return null;
       case 'saveUtang':
         return saveUtang_(d);
-      case 'bayarUtang': {
-        const u = find_('Utang', d.id);
-        const j = num_(d.jumlah);
-        if (!u) throw new Error('Data utang tidak ditemukan');
-        if (!(j > 0)) throw new Error('Jumlah harus lebih dari 0');
-        const c = cleanRow(u);
-        c.sisa = Math.max(0, Number(c.sisa) - j);
-        await put_('Utang', c);
-        return null;
-      }
+      case 'bayarUtang':
+        return bayarUtang_(d);
       case 'delUtang':
-        await del_('Utang', d.id);
-        return null;
+        return delUtang_(d);
       case 'saveRutin':
         return saveRutin_(d);
       case 'toggleRutin': {

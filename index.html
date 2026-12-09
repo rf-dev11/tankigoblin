@@ -165,17 +165,7 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
   .w,#mb,.kb-dock{max-width:720px}
   .fab{bottom:32px;right:max(24px,calc((100vw - 108px - 720px)/2 + 18px))}
 }
-/* pengeluaran instan & keyboard uang custom */
-.instan-card{padding:14px 16px}
-.instan-pk{font-size:12px;padding:4px 8px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.instan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;margin-top:10px}
-.instan-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--c2);color:var(--t);border:1.5px solid #ffffff18;border-radius:14px;padding:10px 11px;font:inherit;text-align:left;min-height:66px;cursor:pointer}
-.instan-ic{font-size:20px;line-height:1.1}
-.instan-nm{font-size:13px;font-weight:700;line-height:1.2;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.instan-amt{font-size:12px;font-weight:700}
-.instan-bk{font-size:10px;line-height:1.1}
-.instan-add{align-items:center;justify-content:center;border-style:dashed;opacity:.85;text-align:center}
-.instan-add span{font-size:20px;font-weight:700;line-height:1}
+/* keyboard uang custom */
 .amt-wrap{cursor:pointer;padding:4px 0;border-radius:14px;outline:none}
 .amt-wrap .amt{min-height:48px;line-height:1.15;word-break:break-word}
 .amt.ph{opacity:.5}
@@ -209,7 +199,6 @@ nav:not([hidden]){animation:navin .45s var(--ease)}
 .cal-in{color:var(--g)}.cal-out{color:var(--r)}
 .cal-det{margin-top:12px;padding-top:12px;border-top:.5px solid #ffffff1f}
 @media (max-width:360px){
-  .instan-grid{grid-template-columns:repeat(2,1fr)}
   .kb-btn{height:46px;font-size:18px}
   .cal-head,.cal-grid{gap:3px}
   .cal-cell{min-height:50px;padding:3px 2px}
@@ -278,8 +267,29 @@ let S={...EMPTY},tab='trx',sub='bersih',pg='',ym=today().slice(0,7),hide=false,F
 const bn=i=>(S.banks.find(b=>b.id==i)||{nama:'(dompet dihapus)'}).nama;
 const isA=i=>String(i).startsWith('a:');   // tujuan transfer berupa aset: "a:<id aset>"
 const bn2=i=>isA(i)?(S.aset.find(a=>a.id==String(i).slice(2))||{nama:'(aset dihapus)'}).nama:bn(i);
+const isSysKat=k=>k=='adj'||k=='utang';
+function genId(){
+  const a=new Uint8Array(5);
+  if(typeof crypto!=='undefined'&&crypto.getRandomValues)crypto.getRandomValues(a);
+  else for(let i=0;i<5;i++)a[i]=Math.floor(Math.random()*256);
+  return 'i'+Array.from(a,b=>b.toString(16).padStart(2,'0')).join('').slice(0,9);
+}
+function defBankId(){
+  if(!S.banks.length)return '';
+  const n=b=>String(b.nama||'').trim().toLowerCase();
+  const t=b=>String(b.tipe||'').trim().toLowerCase();
+  const pick=
+    S.banks.find(b=>n(b)==='dompet'&&t(b)==='tunai')||
+    S.banks.find(b=>n(b)==='dompet')||
+    S.banks.find(b=>n(b).includes('dompet')&&t(b)==='tunai')||
+    S.banks.find(b=>/\b(cash|tunai)\b/.test(n(b))&&t(b)==='tunai')||
+    S.banks.find(b=>t(b)==='tunai')||
+    S.banks.find(b=>n(b).includes('dompet')||/\b(cash|tunai)\b/.test(n(b)))||
+    S.banks[0];
+  return pick?pick.id:'';
+}
 const mt=()=>S.trx.filter(t=>String(t.tanggal).startsWith(ym));
-const sum=(l,tp)=>l.filter(t=>t.tipe==tp&&t.kategori!='adj').reduce((a,t)=>a+Number(t.jumlah),0)+(tp=='keluar'?l.filter(t=>t.tipe=='transfer').reduce((a,t)=>a+Number(t.biaya||0),0):0);
+const sum=(l,tp)=>l.filter(t=>t.tipe==tp&&!isSysKat(t.kategori)).reduce((a,t)=>a+Number(t.jumlah),0)+(tp=='keluar'?l.filter(t=>t.tipe=='transfer').reduce((a,t)=>a+Number(t.biaya||0),0):0);
 const bTot=()=>S.banks.reduce((a,b)=>a+Number(b.saldo),0);
 const aTot=()=>S.aset.filter(a=>a.aktif!==false).reduce((a,x)=>a+Number(x.nilai),0);
 const adj=(id,v)=>{const b=S.banks.find(x=>x.id==id);if(b)b.saldo=Number(b.saldo)+v};
@@ -456,14 +466,14 @@ function chips(){
 const row=t=>{
   const k=S.cats.find(c=>c.id==t.kategori),tr=t.tipe=='transfer',m=t.tipe=='masuk';
   return `<div class="it" onclick="trxForm('${t.id}')">
-    ${tr?'<div class="ic" style="background:#ffffff1f">🔁</div>':t.kategori=='adj'?'<div class="ic" style="background:#ffffff1f">⚖️</div>':ic(k||{nama:'?'})}
-    <div class="g"><b>${tr?bm(t.bank)+' → '+bm(t.bank2):esc(k?k.nama:t.kategori=='adj'?'Penyesuaian saldo':'Tanpa kategori')}</b>
+    ${tr?'<div class="ic" style="background:#ffffff1f">🔁</div>':t.kategori=='adj'?'<div class="ic" style="background:#ffffff1f">⚖️</div>':t.kategori=='utang'?'<div class="ic" style="background:#ffffff1f">🤝</div>':ic(k||{nama:'?'})}
+    <div class="g"><b>${tr?bm(t.bank)+' → '+bm(t.bank2):esc(k?k.nama:t.kategori=='adj'?'Penyesuaian saldo':t.kategori=='utang'?'Utang / Piutang':'Tanpa kategori')}</b>
     <small>${t.jam?esc(t.jam)+' · ':''}${tr?'Transfer'+(t.biaya>0?' · admin '+rp(t.biaya):''):bm(t.bank)}${t.catatan?' · '+esc(t.catatan):''}</small></div>
     <b class="${m?'in':tr?'':'out'}">${m?'+':tr?'':'-'}${rp(t.jumlah)}</b></div>`;
 };
 const donut=(l,tipe,judul)=>{
   const m={};
-  l.filter(t=>t.tipe==tipe&&t.kategori!='adj').forEach(t=>{const c=S.cats.find(c=>c.id==t.kategori)||{id:'?',nama:'Tanpa kategori'};
+  l.filter(t=>t.tipe==tipe&&!isSysKat(t.kategori)).forEach(t=>{const c=S.cats.find(c=>c.id==t.kategori)||{id:'?',nama:'Tanpa kategori'};
     (m[c.id]=m[c.id]||{c,v:0}).v+=Number(t.jumlah)});
   if(tipe=='keluar')l.filter(t=>t.tipe=='transfer'&&t.biaya>0).forEach(t=>{(m.fee=m.fee||{c:{id:'fee',nama:'Biaya admin'},v:0}).v+=Number(t.biaya)});
   const e=Object.values(m).sort((a,b)=>b.v-a.v),tot=e.reduce((a,x)=>a+x.v,0);let cu=0;
@@ -514,7 +524,6 @@ const V={
     return `<div class="rw"><h1>Transaksi</h1><button class="hbtn" onclick="go('akun')" aria-label="Akun">👤</button></div>`+chips()+`<div class="hero"><small>Total saldo</small>
       <div class="big">${h(total())}<button class="eye" onclick="hide=!hide;draw()" aria-label="Tampilkan atau sembunyikan saldo">${hide?'🙈':'👁'}</button></div>
       <div class="pp"><div><small>↓ Pemasukan</small><b>${h(sum(l,'masuk'))}</b></div><div><small>↑ Pengeluaran</small><b>${h(sum(l,'keluar'))}</b></div></div></div>`+
-      instanWidget()+
       (due.length?`<div class="card" onclick="go('motor')" style="padding:12px 16px"><div class="rw"><span>🔧 <b>${esc(due[0].s.nama)}</b>${due[0].s.kendaraan?' · '+esc(due[0].s.kendaraan):''}${due.length>1?' (+'+(due.length-1)+' lainnya)':''}</span><span class="bdg ${due[0].status}">${due[0].label}</span></div></div>`:'')+
       `<div class="card"><input class="srch" placeholder="Cari catatan atau kategori…" value="${esc(Fq.q)}" oninput="Fq.q=this.value;tl()">
       <div class="rw" style="margin-top:8px"><select class="srch" onchange="Fq.k=this.value;tl()"><option value="">Semua kategori</option>${S.cats.map(c=>`<option value="${c.id}" ${c.id==Fq.k?'selected':''}>${esc(c.nama)} (${c.tipe=='masuk'?'masuk':'keluar'})</option>`).join('')}</select>
@@ -571,7 +580,7 @@ const V={
   utang(){
     const L=t=>S.utang.filter(u=>u.tipe==t),s=l=>l.reduce((a,u)=>a+Number(u.sisa),0),
       it=u=>`<div class="card" onclick="utangDetail('${u.id}')"><div class="rw"><b>${esc(u.nama)}</b><b class="${u.tipe=='beri'?'in':'out'}">${u.sisa>0?rp(u.sisa):'Lunas'}</b></div>
-        <small class="mt">${u.tipe=='beri'?'Dipinjamkan':'Dipinjam'} ${rp(u.jumlah)}${u.catatan?' - '+esc(u.catatan):''}</small>${tempoU(u)}
+        <small class="mt">${u.tipe=='beri'?'Dipinjamkan':'Dipinjam'} ${rp(u.jumlah)}${u.bank?' · '+bm(u.bank):''}${u.catatan?' - '+esc(u.catatan):''}</small>${tempoU(u)}
         <div class="stk"><i style="width:${u.jumlah>0?(1-u.sisa/u.jumlah)*100:100}%;background:var(--g)"></i></div></div>`;
     return `<div class="card rw" style="text-align:center"><div style="flex:1"><small class="mt">Dipinjam</small><b class="out" style="display:block;font-size:20px">${rp(s(L('pinjam')))}</b></div>
       <div style="flex:1"><small class="mt">Dipinjamkan</small><b class="in" style="display:block;font-size:20px">${rp(s(L('beri')))}</b></div></div>`+
@@ -705,11 +714,6 @@ function kbSyncTarget(){
     const d=$('#amt_disp'),s=$('#amt_sub');
     if(d){d.textContent=fmt||'0';d.classList.toggle('ph',!fmt)}
     if(s){s.textContent=hasOp?'= '+rp(val):(fmt?'Ketuk untuk ubah nominal':'Ketuk untuk isi nominal')}
-  }else if(KB.target=='IP_jumlah'){
-    IP.jumlahExpr=expr;IP.jumlah=val;
-    const d=$('#ip_disp'),s=$('#ip_sub');
-    if(d){d.textContent=fmt||'0';d.classList.toggle('ph',!fmt)}
-    if(s){s.textContent=hasOp?'= '+rp(val):''}
   }
   const res=$('#kb .kb-res');
   if(res)res.textContent=hasOp?'= '+rp(val||0):(expr?rp(val||0):'Ketik nominal (+ untuk tambah)');
@@ -720,7 +724,6 @@ function kbOpenFor(target){
   if(target=='F_jumlah')expr=F.jumlahExpr!==undefined?F.jumlahExpr:(F.jumlah?String(Math.round(Number(F.jumlah)||0)||''):'');
   else if(target=='F_biaya')expr=F.biayaExpr!==undefined?F.biayaExpr:(F.biaya?String(Math.round(Number(F.biaya)||0)||''):'');
   else if(target=='R_jumlah')expr=R.jumlahExpr!==undefined?R.jumlahExpr:(R.jumlah?String(Math.round(Number(R.jumlah)||0)||''):'');
-  else if(target=='IP_jumlah')expr=IP.jumlahExpr!==undefined?IP.jumlahExpr:(IP.jumlah?String(Math.round(Number(IP.jumlah)||0)||''):'');
   KB={target,expr:String(expr||'').replace(/[^0-9+-]/g,'')};
   const el=$('#kb');
   if(!el.innerHTML){
@@ -803,145 +806,29 @@ addEventListener('keydown',e=>{
   else if(e.key=='c'||e.key=='C'){e.preventDefault();kbKey('clear')}
 });
 
-/* ---------- pengeluaran instan ---------- */
-const INSTAN_DEF=[
-  {id:'inst_makan',nama:'Makan',ikon:'🍔',jumlah:15000,match:/makan/i},
-  {id:'inst_minum',nama:'Minum',ikon:'🥤',jumlah:5000,match:/minum|makan/i}
-];
-let IP={};
-const instanKey=()=>'celengan_instan_'+((SheetsAPI.getUser()||{}).email||'default');
-const instanBankKey=()=>'celengan_instan_bank_'+((SheetsAPI.getUser()||{}).email||'default');
-function getInstanBank(){
-  let id='';try{id=localStorage.getItem(instanBankKey())||''}catch(e){}
-  if(id&&S.banks.find(b=>b.id==id))return id;
-  return S.banks[0]?S.banks[0].id:'';
-}
-function setInstanBank(id){
-  try{localStorage.setItem(instanBankKey(),id)}catch(e){}
-  const p=$('#pl');if(p)p.remove();
-  draw();
-}
-function pickInstanBank(){
-  if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  const cur=getInstanBank();
-  const d=document.createElement('div');d.className='pl';d.id='pl';
-  d.onclick=e=>{if(e.target==d)d.remove()};
-  d.innerHTML=`<div class="plb"><p class="gl">Dompet bawaan pengeluaran instan</p>${S.banks.map(b=>`<button class="po ${cur==b.id?'on':''}" onclick="setInstanBank('${b.id}')">${mi(b)}<span class="g">${esc(b.nama)}</span><small>${rp(b.saldo)}</small></button>`).join('')}</div>`;
-  document.body.appendChild(d);
-}
-function getInstanList(){
-  let raw=null;try{raw=localStorage.getItem(instanKey())}catch(e){}
-  const ks=S.cats.filter(c=>c.tipe=='keluar');
-  if(raw===null){
-    const list=INSTAN_DEF.map(d=>{
-      const cat=ks.find(c=>d.match.test(c.nama))||ks[0]||{id:''};
-      return {id:d.id,nama:d.nama,ikon:d.ikon,jumlah:d.jumlah,kategori:cat.id,bank:'',catatan:d.nama};
-    });
-    if(ks.length)saveInstanList(list);
-    return list;
-  }
-  try{const arr=JSON.parse(raw);return Array.isArray(arr)?arr:[]}catch(e){return[]}
-}
-function saveInstanList(list){
-  try{localStorage.setItem(instanKey(),JSON.stringify(list))}catch(e){}
-}
-function instanWidget(){
-  const list=getInstanList(),defBank=getInstanBank();
-  return `<div class="card instan-card"><div class="rw"><div><b>⚡ Pengeluaran Instan</b><small class="mt" style="display:block;font-size:11px">Sekali klik langsung tercatat</small></div><span class="rw" style="gap:6px">${S.banks.length&&defBank?`<button class="pk instan-pk" onclick="pickInstanBank()" title="Dompet bawaan">${bm(defBank)}</button>`:''}<button class="x" style="color:var(--g);font-weight:700" onclick="instanManage()">✎ Atur</button></span></div><div class="instan-grid">${list.map(p=>{
-    const bk=p.bank&&S.banks.find(b=>b.id==p.bank)&&p.bank!=defBank?bn(p.bank):'';
-    return `<button class="instan-btn" onclick="quickExpense('${esc(p.id)}')"><span class="instan-ic">${esc(p.ikon||'⚡')}</span><span class="instan-nm">${esc(p.nama)}</span><b class="instan-amt out">-${rp(p.jumlah)}</b>${bk?`<small class="mt instan-bk">${esc(bk)}</small>`:''}</button>`;
-  }).join('')}<button class="instan-btn instan-add" onclick="instanForm()"><span>＋</span><small>Tambah</small></button></div></div>`;
-}
-function quickExpense(id){
-  if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  const p=getInstanList().find(x=>x.id==id);
-  if(!p)return;
-  const j=Number(p.jumlah);
-  if(!(j>0))return alert('Nominal pengeluaran instan harus lebih dari 0');
-  const bankId=(p.bank&&S.banks.find(b=>b.id==p.bank))?p.bank:getInstanBank();
-  if(!bankId)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  const ks=S.cats.filter(c=>c.tipe=='keluar');
-  let katId=p.kategori&&ks.find(c=>c.id==p.kategori)?p.kategori:'';
-  if(!katId){
-    const byName=ks.find(c=>c.nama.toLowerCase().includes(String(p.nama||'').toLowerCase()));
-    katId=(byName||ks[0]||{}).id||'';
-  }
-  const d={id:'i'+Math.random().toString(16).slice(2,11).padEnd(9,'0'),tipe:'keluar',bank:bankId,bank2:'',kategori:katId,jumlah:j,biaya:0,tanggal:today(),jam:nowT(),catatan:p.catatan||p.nama};
-  ym=d.tanggal.slice(0,7);tab='trx';
-  bg('addTrx',d,()=>{S.trx.push({...d});applyTrx(d,1)});
-}
-function instanManage(){
-  const list=getInstanList();
-  modal('Atur pengeluaran instan',
-    `<p class="mt" style="font-size:12px;margin-top:0">Ketuk item untuk mengedit atau menghapus. Sekali klik di menu utama langsung mencatat pengeluaran.</p>`+
-    (list.length?`<div class="grp">${list.map((p,i)=>{
-      const k=S.cats.find(c=>c.id==p.kategori);
-      const bk=p.bank&&S.banks.find(b=>b.id==p.bank)?bn(p.bank):'Dompet bawaan';
-      return `<div class="it" onclick="instanForm('${esc(p.id)}')"><div class="ic" style="background:#ffffff1f">${esc(p.ikon||'⚡')}</div><div class="g"><b>${esc(p.nama)}</b><small>${esc(k?k.nama:'Tanpa kategori')} · ${esc(bk)}</small></div><b class="out" style="margin-right:4px">-${rp(p.jumlah)}</b><span class="wa2" onclick="event.stopPropagation()"><button type="button" onclick="moveInstan(${i},-1)" ${i?'':'disabled'}>▲</button><button type="button" onclick="moveInstan(${i},1)" ${i<list.length-1?'':'disabled'}>▼</button></span></div>`;
-    }).join('')}</div>`:'<div class="card empty"><b>Belum ada tombol instan</b></div>')+
-    `<button class="sv" onclick="instanForm()">+ Tambah tombol instan</button>
-    <p style="text-align:center;margin-top:10px"><button class="x" style="color:var(--m)" onclick="resetInstan()">Reset ke bawaan (Makan &amp; Minum)</button></p>`);
-}
-function moveInstan(i,d){
-  const list=getInstanList(),j=i+d;
-  if(j<0||j>=list.length)return;
-  [list[i],list[j]]=[list[j],list[i]];
-  saveInstanList(list);instanManage();draw();
-}
-function resetInstan(){
-  if(!confirm('Kembalikan daftar pengeluaran instan ke bawaan (Makan Rp15.000 & Minum Rp5.000)?'))return;
-  try{localStorage.removeItem(instanKey())}catch(e){}
-  instanManage();draw();
-}
-function instanForm(id){
-  const p=id&&getInstanList().find(x=>x.id==id);
-  const ks=S.cats.filter(c=>c.tipe=='keluar');
-  const IK=['🍔','🥤','☕','🍚','🍜','🚌','⛽','🅿️','🛒','🧾','💊','⚡'];
-  IP=p?{...p,jumlahExpr:String(Math.round(Number(p.jumlah)||0)||'')}:{id:'',nama:'',ikon:'🍔',jumlah:'',jumlahExpr:'',kategori:(ks[0]||{}).id||'',bank:'',catatan:''};
-  modal(IP.id?'Edit pengeluaran instan':'Tambah pengeluaran instan',
-    `<div class="fr"><span>Nama tombol</span><input id="ipn" placeholder="Contoh: Makan, Kopi" value="${esc(IP.nama)}"></div>
-    <div class="fr"><span>Nominal (Rp)</span><span style="text-align:right"><button type="button" class="amt-inline ${IP.jumlahExpr?'':'ph'}" id="ip_disp" onclick="kbOpenFor('IP_jumlah')">${IP.jumlahExpr?kbFmtExpr(IP.jumlahExpr):'0'}</button><small class="mt" id="ip_sub" style="display:block;font-size:11px"></small></span></div>
-    <div class="fr"><span>Ikon</span><input id="ipi" maxlength="8" value="${esc(IP.ikon)}" style="width:90px"></div>
-    <div class="cg" style="margin:10px 0">${IK.map(e=>`<button type="button" class="ch" onclick="$('#ipi').value='${e}'">${e}</button>`).join('')}</div>
-    <div class="fr"><span>Kategori</span><select id="ipk">${ks.map(c=>`<option value="${c.id}" ${c.id==IP.kategori?'selected':''}>${esc(c.ikon||emj(c.nama))} ${esc(c.nama)}</option>`).join('')||'<option value="">Tanpa kategori</option>'}</select></div>
-    <div class="fr"><span>Dompet</span><select id="ipb"><option value="">Ikuti dompet bawaan</option>${S.banks.map(b=>`<option value="${b.id}" ${b.id==IP.bank?'selected':''}>${esc(b.nama)}</option>`).join('')}</select></div>
-    <div class="fr"><span>Catatan</span><input id="ipc" placeholder="Opsional (bawaan: nama tombol)" value="${esc(IP.catatan)}"></div>
-    <button class="sv" onclick="saveInstan('${esc(IP.id)}')">Simpan</button>
-    ${IP.id?`<p style="text-align:center"><button class="x" onclick="delInstan('${esc(IP.id)}')">Hapus tombol ini</button></p>`:''}`);
-  if(!IP.id)kbOpenFor('IP_jumlah');
-}
-function saveInstan(id){
-  const nama=$('#ipn').value.trim(),j=IP.jumlahExpr?kbEval(IP.jumlahExpr):Number(IP.jumlah);
-  if(!nama)return alert('Isi nama tombol');
-  if(!(j>0))return alert('Isi nominal lebih dari 0');
-  const item={
-    id:id||('inst_'+Math.random().toString(16).slice(2,9)),
-    nama,
-    ikon:$('#ipi').value.trim()||'⚡',
-    jumlah:j,
-    kategori:$('#ipk').value,
-    bank:$('#ipb').value,
-    catatan:$('#ipc').value.trim()
-  };
-  const list=getInstanList();
-  const idx=id?list.findIndex(x=>x.id==id):-1;
-  if(idx>=0)list[idx]=item;else list.push(item);
-  saveInstanList(list);closeM();draw();
-  toast('✓ Pengeluaran instan disimpan','ok',2000);
-}
-function delInstan(id){
-  if(!confirm('Hapus tombol pengeluaran instan ini?'))return;
-  saveInstanList(getInstanList().filter(x=>x.id!=id));
-  closeM();draw();
-}
-
 /* ---------- transaksi ---------- */
 function trxForm(id,defDate){
   const o=id&&S.trx.find(x=>x.id==id);
   if(o&&o.kategori=='adj')return delTrx(id);
-  if(o&&S.banks.length){F={id,tipe:o.tipe,bank:o.bank,bank2:o.bank2||o.bank,kat:o.kategori,jumlah:o.jumlah,jumlahExpr:String(Math.round(Number(o.jumlah)||0)||''),tanggal:o.tanggal,jam:o.jam||nowT(),biaya:o.biaya||'',biayaExpr:o.biaya?String(Math.round(Number(o.biaya)||0)||''):'',catatan:o.catatan||''};return fr()}
+  if(o&&o.kategori=='utang'){
+    modal('Transaksi utang / piutang',
+      `<div class="fr"><span>Dompet</span><b>${bm(o.bank)}</b></div>
+      <div class="fr"><span>Nominal</span><b class="${o.tipe=='masuk'?'in':'out'}">${o.tipe=='masuk'?'+':'-'}${rp(o.jumlah)}</b></div>
+      <div class="fr"><span>Tanggal</span><b>${String(o.tanggal||'').split('-').reverse().join('/')}${o.jam?' · '+esc(o.jam):''}</b></div>
+      ${o.catatan?`<div class="fr"><span>Catatan</span><b>${esc(o.catatan)}</b></div>`:''}
+      <p class="mt" style="font-size:12px;margin:12px 0 0">Dicatat otomatis dari menu Utang. Tidak dihitung sebagai pemasukan atau pengeluaran.</p>
+      <button class="sv" onclick="closeM();tab='akun';sub='utang';pg='';draw('x')">Buka menu Utang</button>
+      <p style="text-align:center"><button class="x" onclick="delTrx('${esc(o.id)}')">Hapus transaksi (kembalikan saldo)</button></p>`);
+    return;
+  }
+  if(o&&S.banks.length){
+    const b2=o.bank2||(S.banks.find(b=>b.id!=o.bank)||{}).id||(S.aset[0]?'a:'+S.aset[0].id:o.bank);
+    F={id,tipe:o.tipe,bank:o.bank,bank2:b2,kat:o.kategori,jumlah:o.jumlah,jumlahExpr:String(Math.round(Number(o.jumlah)||0)||''),tanggal:o.tanggal,jam:o.jam||nowT(),biaya:o.biaya||'',biayaExpr:o.biaya?String(Math.round(Number(o.biaya)||0)||''):'',catatan:o.catatan||''};
+    return fr();
+  }
   if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  F={tipe:'keluar',bank:S.banks[0].id,bank2:S.banks[1]?S.banks[1].id:(S.aset[0]?'a:'+S.aset[0].id:S.banks[0].id),kat:'',jumlah:'',jumlahExpr:'',tanggal:defDate||today(),jam:nowT(),biaya:'',biayaExpr:'',catatan:''};
+  const db=defBankId(),db2=(S.banks.find(b=>b.id!=db)||{}).id||(S.aset[0]?'a:'+S.aset[0].id:db);
+  F={tipe:'keluar',bank:db,bank2:db2,kat:'',jumlah:'',jumlahExpr:'',tanggal:defDate||today(),jam:nowT(),biaya:'',biayaExpr:'',catatan:''};
   fr();
   kbOpenFor('F_jumlah');
 }
@@ -974,7 +861,7 @@ function saveTrx(btn){
   const tr=F.tipe=='transfer',j=F.jumlahExpr?kbEval(F.jumlahExpr):Number(F.jumlah),bi=tr?Math.max(0,(F.biayaExpr?kbEval(F.biayaExpr):Number(F.biaya))||0):0;
   if(!(j>0))return alert('Isi jumlah lebih dari 0');
   if(tr&&F.bank==F.bank2)return alert('Dompet asal dan tujuan tidak boleh sama');
-  const d={id:F.id||'i'+Math.random().toString(16).slice(2,11).padEnd(9,'0'),tipe:F.tipe,bank:F.bank,bank2:tr?F.bank2:'',kategori:tr?'':F.kat,jumlah:j,biaya:bi,tanggal:F.tanggal,jam:F.jam||nowT(),catatan:F.catatan};
+  const d={id:F.id||genId(),tipe:F.tipe,bank:F.bank,bank2:tr?F.bank2:'',kategori:tr?'':F.kat,jumlah:j,biaya:bi,tanggal:F.tanggal,jam:F.jam||nowT(),catatan:F.catatan};
   ym=F.tanggal.slice(0,7);tab='trx';
   F.id?run('editTrx',d,btn,()=>{const o=S.trx.find(x=>x.id==d.id);if(o){applyTrx(o,-1);S.trx=S.trx.filter(x=>x!=o)}S.trx.push({...d});applyTrx(d,1)}):run('addTrx',d,btn,()=>{S.trx.push({...d});applyTrx(d,1)});
 }
@@ -1091,30 +978,104 @@ function togA(id,on){const a=S.aset.find(x=>x.id==id);if(a)a.aktif=on;bg('toggle
 
 /* ---------- utang ---------- */
 function utangForm(){
-  modal('Catat utang',`<div class="fr"><span>Jenis</span><select id="ut"><option value="pinjam">Saya meminjam</option><option value="beri">Saya meminjamkan</option></select></div>
+  const defB=defBankId();
+  modal('Catat utang',`<div class="fr"><span>Jenis</span><select id="ut" onchange="utangHint()"><option value="pinjam">Saya meminjam</option><option value="beri">Saya meminjamkan</option></select></div>
     <div class="fr"><span>Nama</span><input id="un" placeholder="Nama orang"></div>
     <div class="fr"><span>Jumlah</span><input id="uj" type="number" inputmode="decimal"></div>
+    ${S.banks.length?`<div class="fr"><span id="ubl">Masuk ke dompet</span><select id="ub" onchange="utangHint()">${S.banks.map(b=>`<option value="${b.id}" ${b.id==defB?'selected':''}>${esc(b.nama)} (${rp(b.saldo)})</option>`).join('')}<option value="">Jangan ubah saldo dompet</option></select></div>`:''}
     <div class="fr"><span>Catatan</span><input id="uc" placeholder="Opsional"></div>
     <div class="fr"><span>Jatuh tempo</span><input id="ud" type="date"></div>
+    <p class="mt" id="uh" style="font-size:12px;margin:10px 0 0"></p>
     <button class="sv" onclick="saveUtang(this)">Simpan</button>`);
+  utangHint();
+}
+function utangHint(){
+  const tp=$('#ut')?$('#ut').value:'pinjam',b=$('#ub')?$('#ub').value:'',l=$('#ubl'),h=$('#uh');
+  if(l)l.textContent=tp=='beri'?'Dari dompet':'Masuk ke dompet';
+  if(h)h.textContent=!b?'Saldo dompet tidak akan berubah (hanya mencatat utang).':(tp=='beri'?'Saldo dompet yang dipilih akan otomatis berkurang sesuai jumlah dipinjamkan.':'Saldo dompet yang dipilih akan otomatis bertambah sesuai jumlah pinjaman.');
 }
 function saveUtang(btn){
-  const d={tipe:$('#ut').value,nama:$('#un').value.trim(),jumlah:Number($('#uj').value),catatan:$('#uc').value,tempo:$('#ud').value};
-  if(!d.nama||!(d.jumlah>0))return alert('Isi nama dan jumlah');
-  run('saveUtang',d,btn);
+  const tipe=$('#ut').value,nama=$('#un').value.trim(),jumlah=Number($('#uj').value),bank=$('#ub')?$('#ub').value:'',catatan=$('#uc').value.trim(),tempo=$('#ud').value;
+  if(!nama||!(jumlah>0))return alert('Isi nama dan jumlah');
+  const id=genId(),trxId=bank?genId():'',tanggal=today(),jam=nowT();
+  const d={id,tipe,nama,jumlah,catatan,tempo,bank,trxId,tanggal,jam};
+  run('saveUtang',d,btn,()=>{
+    S.utang.push({id,tipe,nama,jumlah,sisa:jumlah,catatan,tempo,bank});
+    if(bank){
+      const t={id:trxId,tipe:tipe=='beri'?'keluar':'masuk',bank,bank2:'',kategori:'utang',jumlah,biaya:0,tanggal,jam,catatan:(tipe=='beri'?'Meminjamkan ke ':'Pinjam dari ')+nama+(catatan?' · '+catatan:'')};
+      S.trx.push(t);applyTrx(t,1);
+    }
+  });
 }
 function utangDetail(id){
-  const u=S.utang.find(x=>x.id==id);
-  modal(esc(u.nama),`<p class="mt">Sisa ${rp(u.sisa)} dari ${rp(u.jumlah)}</p>
-    <div class="fr"><span>Jumlah dibayar</span><input id="uj" type="number" inputmode="decimal"></div>
-    <button class="sv" onclick="const j=Number($('#uj').value);j>0?run('bayarUtang',{id:'${id}',jumlah:j},this):alert('Isi jumlah lebih dari 0')">Catat pembayaran</button>${del('delUtang',id,'Hapus catatan utang ini?')}`);
+  const u=S.utang.find(x=>x.id==id);if(!u)return;
+  const sisa=Number(u.sisa)||0,beri=u.tipe=='beri';
+  const defB=(u.bank&&S.banks.find(b=>b.id==u.bank))?u.bank:defBankId();
+  modal(esc(u.nama),
+    `<div class="fr"><span>Jenis</span><b>${beri?'Saya meminjamkan':'Saya meminjam'}</b></div>
+    <div class="fr"><span>Sisa / Total</span><b>${rp(sisa)} / ${rp(u.jumlah)}</b></div>
+    ${u.bank?`<div class="fr"><span>Dompet asal</span><b>${bm(u.bank)}</b></div>`:''}
+    ${u.catatan?`<div class="fr"><span>Catatan</span><b>${esc(u.catatan)}</b></div>`:''}`+
+    (sisa>0?`<div class="fr"><span>Jumlah dibayar</span><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;flex:1"><button type="button" class="pk" style="font-size:12px;padding:4px 8px" onclick="$('#uj').value=${sisa}">Lunasi</button><input id="uj" type="number" inputmode="decimal" placeholder="${Math.round(sisa)}" style="flex:1;max-width:none;min-width:80px"></div></div>
+    ${S.banks.length?`<div class="fr"><span>${beri?'Masuk ke dompet':'Bayar dari dompet'}</span><select id="ubp" onchange="bayarHint('${u.tipe}')">${S.banks.map(b=>`<option value="${b.id}" ${b.id==defB?'selected':''}>${esc(b.nama)} (${rp(b.saldo)})</option>`).join('')}<option value="">Jangan ubah saldo dompet</option></select></div>`:''}
+    <p class="mt" id="uph" style="font-size:12px;margin:10px 0 0"></p>
+    <button class="sv" onclick="bayarUtang('${esc(id)}',this)">Catat pembayaran</button>`
+    :`<p class="in" style="font-weight:700;margin:16px 0 0">✓ Utang ini sudah lunas.</p>`)+
+    `<p style="text-align:center"><button class="x" onclick="delUtangPrompt('${esc(id)}')">Hapus</button></p>`);
+  if(sisa>0)bayarHint(u.tipe);
+}
+function bayarHint(tp){
+  const b=$('#ubp')?$('#ubp').value:'',h=$('#uph');
+  if(!h)return;
+  h.textContent=!b?'Saldo dompet tidak akan berubah (hanya mengurangi sisa utang).':(tp=='beri'?'Saldo dompet yang dipilih akan otomatis bertambah saat piutang dibayar.':'Saldo dompet yang dipilih akan otomatis berkurang saat membayar utang.');
+}
+function bayarUtang(id,btn){
+  const u=S.utang.find(x=>x.id==id);if(!u)return;
+  const j=Number($('#uj').value),sisa=Number(u.sisa)||0;
+  if(!(j>0))return alert('Isi jumlah lebih dari 0');
+  if(j>sisa)return alert('Jumlah melebihi sisa utang ('+rp(sisa)+')');
+  const bank=$('#ubp')?$('#ubp').value:'';
+  const trxId=bank?genId():'',tanggal=today(),jam=nowT();
+  run('bayarUtang',{id,jumlah:j,bank,trxId,tanggal,jam},btn,()=>{
+    u.sisa=Math.max(0,Math.round((sisa-j)*100)/100);
+    if(bank){
+      const t={id:trxId,tipe:u.tipe=='beri'?'masuk':'keluar',bank,bank2:'',kategori:'utang',jumlah:j,biaya:0,tanggal,jam,catatan:(u.tipe=='beri'?'Pelunasan piutang: ':'Bayar utang: ')+u.nama};
+      S.trx.push(t);applyTrx(t,1);
+    }
+  });
+}
+function delUtangPrompt(id){
+  const u=S.utang.find(x=>x.id==id);if(!u)return;
+  const sisa=Number(u.sisa)||0,bk=u.bank&&S.banks.find(b=>b.id==u.bank);
+  if(sisa>0&&bk){
+    const act=u.tipe=='beri'?'kembalikan '+rp(sisa)+' ke ':'potong '+rp(sisa)+' dari ';
+    modal('Hapus catatan utang?',
+      `<p class="mt" style="margin-top:0">Utang <b>${esc(u.nama)}</b> masih memiliki sisa <b>${rp(sisa)}</b> yang tercatat pada dompet <b>${esc(bk.nama)}</b>.</p>
+      <button class="sv" onclick="delUtangExec('${esc(id)}',true,this)">Hapus &amp; ${act}${esc(bk.nama)}</button>
+      <p style="text-align:center;margin-top:12px"><button class="x" onclick="delUtangExec('${esc(id)}',false,this)">Hapus catatan saja (saldo tetap)</button></p>`);
+    return;
+  }
+  if(!confirm('Hapus catatan utang ini?'))return;
+  delUtangExec(id,false);
+}
+function delUtangExec(id,revert,btn){
+  const u=S.utang.find(x=>x.id==id);if(!u)return;
+  const sisa=Number(u.sisa)||0,bk=revert&&u.bank&&S.banks.find(b=>b.id==u.bank)?u.bank:'';
+  const trxId=(revert&&sisa>0&&bk)?genId():'',tanggal=today(),jam=nowT();
+  run('delUtang',{id,revert:!!(revert&&bk),bank:bk,trxId,tanggal,jam},btn,()=>{
+    S.utang=S.utang.filter(x=>x.id!=id);
+    if(revert&&sisa>0&&bk){
+      const t={id:trxId,tipe:u.tipe=='beri'?'masuk':'keluar',bank:bk,bank2:'',kategori:'utang',jumlah:sisa,biaya:0,tanggal,jam,catatan:(u.tipe=='beri'?'Batal pinjamkan: ':'Batal pinjam: ')+u.nama};
+      S.trx.push(t);applyTrx(t,1);
+    }
+  });
 }
 
 /* ---------- transaksi otomatis (gaji dll.) ---------- */
 function rutinForm(id){
   if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
   const r=S.rutin.find(x=>x.id==id);
-  R=r?{...r,jumlahExpr:String(Math.round(Number(r.jumlah)||0)||'')}:{id:'',nama:'',tipe:'masuk',jumlah:'',jumlahExpr:'',hari:25,bank:S.banks[0].id,bank2:'',kategori:'',aktif:true};
+  R=r?{...r,jumlahExpr:String(Math.round(Number(r.jumlah)||0)||'')}:{id:'',nama:'',tipe:'masuk',jumlah:'',jumlahExpr:'',hari:25,bank:defBankId(),bank2:'',kategori:'',aktif:true};
   rr();
 }
 function rr(){
@@ -1149,7 +1110,7 @@ const Fq={q:'',k:'',b:''};
 const tl=()=>{$('#tl').innerHTML=trxList()};
 function trxList(){   // daftar transaksi; saat cari/filter aktif, mencari di semua bulan yang dimuat
   const act=Fq.q||Fq.k||Fq.b,q=Fq.q.toLowerCase(),
-    l=(act?S.trx:mt()).filter(t=>(!Fq.k||t.kategori==Fq.k)&&(!Fq.b||t.bank==Fq.b||t.bank2==Fq.b)&&(!q||String(t.catatan||'').toLowerCase().includes(q)||((S.cats.find(c=>c.id==t.kategori)||{}).nama||'').toLowerCase().includes(q))),
+    l=(act?S.trx:mt()).filter(t=>(!Fq.k||t.kategori==Fq.k)&&(!Fq.b||t.bank==Fq.b||t.bank2==Fq.b)&&(!q||String(t.catatan||'').toLowerCase().includes(q)||((S.cats.find(c=>c.id==t.kategori)||{}).nama||(t.kategori=='utang'?'utang / piutang':t.kategori=='adj'?'penyesuaian saldo':'')).toLowerCase().includes(q))),
     days=[...new Set(l.map(x=>x.tanggal))].sort().reverse(),
     o=act?{weekday:'short',day:'numeric',month:'short',year:'numeric'}:{weekday:'long',day:'numeric',month:'long'};
   return days.map(d=>`<div class="day">${new Date(d+'T00:00').toLocaleDateString('id-ID',o)}</div> ${(e=>e>0?`<div class="day tot">${hide?'-Rp •••••':'-'+rp(e)}</div>`:'')(sum(l.filter(x=>x.tanggal==d),'keluar'))}<div class="grp">${l.filter(x=>x.tanggal==d).sort((a,b)=>String(b.jam||'').localeCompare(String(a.jam||''))).map(row).join('')}</div>`).join('')+
@@ -1179,7 +1140,7 @@ const tempoU=u=>{if(!u.tempo||!(u.sisa>0))return'';const d=Math.ceil((new Date(u
 const srcOpts=v=>`<optgroup label="Dompet">${S.banks.map(b=>`<option value="${b.id}" ${b.id==v?'selected':''}>${esc(b.nama)}</option>`).join('')}</optgroup>`+(S.aset.length?`<optgroup label="Aset / investasi">${S.aset.map(a=>`<option value="a:${a.id}" ${('a:'+a.id)==v?'selected':''}>${esc(a.nama)}</option>`).join('')}</optgroup>`:'');
 function targetForm(id){
   if(!S.banks.length)return alert('Tambah dompet dulu di Akun, Pengaturan, Dompet.');
-  const t=S.target.find(x=>x.id==id)||{nama:'',jumlah:'',sumber:S.banks[0].id,tenggat:''};
+  const t=S.target.find(x=>x.id==id)||{nama:'',jumlah:'',sumber:defBankId(),tenggat:''};
   modal(id?'Edit target':'Tambah target',`<div class="fr"><span>Nama</span><input id="tn" placeholder="Laptop, Liburan" value="${esc(t.nama)}"></div>
     <div class="fr"><span>Target (Rp)</span><input id="tj" type="number" inputmode="decimal" value="${t.jumlah}"></div>
     <div class="fr"><span>Disimpan di</span><select id="tsrc">${srcOpts(t.sumber)}</select></div>
@@ -1223,7 +1184,7 @@ function serviceModal(id){
     <p style="text-align:center;margin-top:12px"><button class="x" style="color:var(--g)" onclick="serviceForm('${s.id}')">✎ Edit Jadwal</button></p>`);
 }
 function serviceForm(id){
-  const s=S.service.find(x=>x.id==id)||{nama:'',kendaraan:'',hari:60,km_int:2000,tgl:today(),km:'',biaya:'',bank:S.banks[0]?S.banks[0].id:'',kategori:(S.cats.find(c=>c.tipe=='keluar'&&/transport|bensin|motor/i.test(c.nama))||S.cats.find(c=>c.tipe=='keluar')||{}).id||'',catatan:''};
+  const s=S.service.find(x=>x.id==id)||{nama:'',kendaraan:'',hari:60,km_int:2000,tgl:today(),km:'',biaya:'',bank:defBankId(),kategori:(S.cats.find(c=>c.tipe=='keluar'&&/transport|bensin|motor/i.test(c.nama))||S.cats.find(c=>c.tipe=='keluar')||{}).id||'',catatan:''};
   const ks=S.cats.filter(c=>c.tipe=='keluar');
   modal(id?'Edit jadwal service':'Tambah jadwal service',
     `<div class="fr"><span>Nama service</span><input id="sn" placeholder="Ganti oli, Service CVT" value="${esc(s.nama)}"></div>
@@ -1260,7 +1221,7 @@ function saveService(id,btn){
 function doneServiceForm(id){
   const s=S.service.find(x=>x.id==id);if(!s)return;
   const ks=S.cats.filter(c=>c.tipe=='keluar'),d=serviceDue(s);
-  const bankDef=s.bank||(S.banks[0]?S.banks[0].id:'');
+  const bankDef=(s.bank&&S.banks.find(b=>b.id==s.bank))?s.bank:defBankId();
   const catDef=s.kategori||(ks[0]?ks[0].id:'');
   modal('Catat Sudah Service',
     `<div class="fr"><span>Service</span><b>${esc(s.nama)}${s.kendaraan?' ('+esc(s.kendaraan)+')':''}</b></div>
