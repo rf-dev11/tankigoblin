@@ -1279,6 +1279,95 @@
     return p;
   }
 
+  async function callGeminiJson_(reqBody, failMsg) {
+    const apiKey = getAiKey();
+    if (!apiKey) {
+      throw Object.assign(new Error('API Key AI belum diatur. Atur di Pengaturan → AI (Scan Struk & Chat).'), { needAiKey: true });
+    }
+
+    let skipGla = false;
+    let skipVtx = false;
+    let quotaErr = false;
+    let authErr = false;
+    let lastErr = '';
+
+    for (let i = 0; i < GEMINI_ENDPOINTS.length; i++) {
+      const ep = GEMINI_ENDPOINTS[i];
+      if ((ep.host === 'gla' && skipGla) || (ep.host === 'vtx' && skipVtx)) continue;
+
+      let res;
+      let text = '';
+      try {
+        res = await fetch(ep.url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(reqBody)
+        });
+        text = await res.text();
+      } catch (e) {
+        lastErr = (e && e.message) || 'Gagal menghubungi server Gemini.';
+        continue;
+      }
+
+      let json = null;
+      try { json = JSON.parse(text); } catch (_) {}
+
+      if (!res.ok) {
+        const apiMsg = (json && json.error && json.error.message) || text || ('HTTP ' + res.status);
+        lastErr = apiMsg;
+        if (res.status === 401 || res.status === 403 || (res.status === 400 && /api[\s_-]*key|invalid_argument/i.test(apiMsg))) {
+          authErr = true;
+          if (ep.host === 'gla') skipGla = true;
+          if (ep.host === 'vtx') skipVtx = true;
+        } else if (res.status === 429) {
+          quotaErr = true;
+        }
+        continue;
+      }
+
+      const parts = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts;
+      if (!Array.isArray(parts)) {
+        lastErr = 'Respons AI kosong atau diblokir.';
+        continue;
+      }
+
+      const rawText = parts
+        .filter((p) => p && !p.thought && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('\n')
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (_) {
+        const s = rawText.indexOf('{');
+        const e = rawText.lastIndexOf('}');
+        if (s >= 0 && e > s) {
+          try { parsed = JSON.parse(rawText.slice(s, e + 1)); } catch (__) {}
+        }
+      }
+      if (parsed && typeof parsed === 'object') {
+        return parsed;
+      }
+      lastErr = 'Format hasil AI tidak valid.';
+    }
+
+    if (quotaErr) {
+      throw new Error('Kuota API Gemini sedang habis / limit tercapai. Coba lagi nanti atau periksa kuota di Google AI Studio.');
+    }
+    if (authErr) {
+      throw Object.assign(new Error('API Key Gemini tidak valid atau ditolak. Periksa API Key di Pengaturan → AI (Scan Struk & Chat).'), { needAiKey: true });
+    }
+    throw new Error(lastErr || failMsg || 'Gagal memproses dengan AI.');
+  }
+
   const SheetsAPI = {
     getClientId,
     setClientId,
@@ -1422,10 +1511,6 @@
     },
 
     async scanStruk(payload) {
-      const apiKey = getAiKey();
-      if (!apiKey) {
-        throw Object.assign(new Error('API Key AI belum diatur. Atur di Pengaturan → AI Scan Struk.'), { needAiKey: true });
-      }
       if (!payload || !payload.image) {
         throw new Error('Gambar struk tidak ditemukan.');
       }
@@ -1465,87 +1550,59 @@
         }
       };
 
-      let skipGla = false;
-      let skipVtx = false;
-      let quotaErr = false;
-      let authErr = false;
-      let lastErr = '';
+      return callGeminiJson_(reqBody, 'Gagal memindai struk dengan AI.');
+    },
 
-      for (let i = 0; i < GEMINI_ENDPOINTS.length; i++) {
-        const ep = GEMINI_ENDPOINTS[i];
-        if ((ep.host === 'gla' && skipGla) || (ep.host === 'vtx' && skipVtx)) continue;
-
-        let res;
-        let text = '';
-        try {
-          res = await fetch(ep.url, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey
-            },
-            body: JSON.stringify(reqBody)
-          });
-          text = await res.text();
-        } catch (e) {
-          lastErr = (e && e.message) || 'Gagal menghubungi server Gemini.';
-          continue;
-        }
-
-        let json = null;
-        try { json = JSON.parse(text); } catch (_) {}
-
-        if (!res.ok) {
-          const apiMsg = (json && json.error && json.error.message) || text || ('HTTP ' + res.status);
-          lastErr = apiMsg;
-          if (res.status === 401 || res.status === 403 || (res.status === 400 && /api[\s_-]*key|invalid_argument/i.test(apiMsg))) {
-            authErr = true;
-            if (ep.host === 'gla') skipGla = true;
-            if (ep.host === 'vtx') skipVtx = true;
-          } else if (res.status === 429) {
-            quotaErr = true;
-          }
-          continue;
-        }
-
-        const parts = json && json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts;
-        if (!Array.isArray(parts)) {
-          lastErr = 'Respons AI kosong atau diblokir.';
-          continue;
-        }
-
-        const rawText = parts
-          .filter((p) => p && !p.thought && typeof p.text === 'string')
-          .map((p) => p.text)
-          .join('\n')
-          .trim()
-          .replace(/^```(?:json)?\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-
-        let parsed = null;
-        try {
-          parsed = JSON.parse(rawText);
-        } catch (_) {
-          const s = rawText.indexOf('{');
-          const e = rawText.lastIndexOf('}');
-          if (s >= 0 && e > s) {
-            try { parsed = JSON.parse(rawText.slice(s, e + 1)); } catch (__) {}
-          }
-        }
-        if (parsed && typeof parsed === 'object') {
-          return parsed;
-        }
-        lastErr = 'Format hasil AI tidak valid.';
+    async parseChatTrx(payload) {
+      const text = String((payload && payload.text) || '').trim();
+      if (!text) {
+        throw new Error('Pesan chat kosong.');
       }
 
-      if (quotaErr) {
-        throw new Error('Kuota API Gemini sedang habis / limit tercapai. Coba lagi nanti atau periksa kuota di Google AI Studio.');
-      }
-      if (authErr) {
-        throw Object.assign(new Error('API Key Gemini tidak valid atau ditolak. Periksa API Key di Pengaturan → AI Scan Struk.'), { needAiKey: true });
-      }
-      throw new Error(lastErr || 'Gagal memindai struk dengan AI.');
+      const cats = Array.isArray(payload.cats) ? payload.cats : [];
+      const banks = Array.isArray(payload.banks) ? payload.banks : [];
+      const aset = Array.isArray(payload.aset) ? payload.aset : [];
+      const today = String(payload.today || today_());
+      const nowTime = String(payload.nowTime || nowT_());
+      const prompt = [
+        'Kamu adalah asisten pencatat keuangan pribadi berbahasa Indonesia (aplikasi Celengan).',
+        'Tugasmu membaca pesan chat singkat dari pengguna lalu mengekstrak 1 atau lebih transaksi menjadi JSON valid.',
+        'Tanggal hari ini: ' + today + ', jam sekarang: ' + nowTime + ' (WIB/lokal).',
+        '',
+        'PESAN PENGGUNA:',
+        JSON.stringify(text),
+        '',
+        'DAFTAR KATEGORI: ' + JSON.stringify(cats),
+        'DAFTAR DOMPET: ' + JSON.stringify(banks),
+        'DAFTAR ASET TUJUAN TRANSFER (pakai id berawalan "a:"): ' + JSON.stringify(aset),
+        '',
+        'ATURAN WAJIB:',
+        '1. Pahami bahasa santai/slang angka Indonesia: "25k"/"25rb"/"25ribu"/"dua lima ka" = 25000, "1,5jt"/"1.5jt"/"satu setengah juta" = 1500000, "seceng" = 1000, "noceng" = 2000, "goceng" = 5000, "ceban" = 10000, "goban"/"gocap" = 50000, "cepek" = 100000, dll. Semua nominal ("jumlah", "biaya") wajib bilangan bulat Rupiah (integer > 0 untuk "jumlah", >= 0 untuk "biaya").',
+        '2. Jika ada lebih dari satu transaksi dalam satu kalimat (contoh: "kopi 25k gopay sama bensin 30k tunai"), pisahkan jadi beberapa item di array "items".',
+        '3. "tipe": "keluar" (pengeluaran, default), "masuk" (gaji, bonus, dapat uang, terima, refund, cashback), atau "transfer" (pindah saldo antar dompet/ke aset, misal "tf dari bca ke gopay 100k").',
+        '4. Untuk "masuk"/"keluar", pilih "kategori_id" dan "kategori_nama" yang PALING COCOK dari DAFTAR KATEGORI sesuai tipe. Untuk "transfer", isi "kategori_id": "" dan "kategori_nama": "".',
+        '5. "bank_id": cocokkan dengan "id" dari DAFTAR DOMPET jika disebutkan (termasuk singkatan/lowercase seperti "gopay", "bca", "jago", "bsi", "ovo", "dana", "cash"/"tunai"). Jika tidak disebutkan, isi "".',
+        '6. Untuk "transfer": "bank_id" = dompet asal, "bank2_id" = dompet/aset tujuan (awalan "a:" jika aset), "biaya" = biaya admin jika disebutkan (selain itu 0). Untuk non-transfer: "bank2_id": "", "biaya": 0.',
+        '7. "tanggal": format YYYY-MM-DD (hitung relatif seperti "kemarin", "2 hari lalu", default "' + today + '"). "jam": format HH:MM 24 jam jika disebutkan (misal "jam 8 pagi" -> "08:00"), selain itu "".',
+        '8. "catatan": ringkasan rapi & singkat item/keperluan (contoh: "Kopi", "Bensin Pertamax", "Makan siang").',
+        '9. Jika pesan BUKAN transaksi atau tidak ada nominal yang jelas, kembalikan {"items":[]}.',
+        '',
+        'FORMAT JSON WAJIB:',
+        '{"items":[{"tipe":"keluar","jumlah":0,"kategori_id":"","kategori_nama":"","bank_id":"","bank2_id":"","biaya":0,"tanggal":"YYYY-MM-DD","jam":"","catatan":""}]}'
+      ].join('\n');
+
+      const reqBody = {
+        contents: [{
+          role: 'user',
+          parts: [{ text: prompt }]
+        }],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json'
+        }
+      };
+
+      return callGeminiJson_(reqBody, 'Gagal memahami pesan chat dengan AI.');
     },
 
     async call(a, d = {}) {
