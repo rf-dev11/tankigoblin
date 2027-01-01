@@ -143,4 +143,25 @@ nav .on{background:var(--y);color:var(--ink);border-color:var(--ink);font-weight
 .scan-item{background:#fff;border:var(--bd);box-shadow:3px 3px 0 var(--ink)}
 .scan-thumb{border:2px solid var(--ink)}
 .scan-top select{background:var(--c2);color:var(--ink);border:1.5px solid var(--ink);border-radius:10px;padding:5px 8px;font:inherit;font-size:13px;font-weight:600;max-width:none;min-width:0}
-
+/* chat catat cepat AI */
+body.has-chat{padding-bottom:calc(204px + env(safe-area-inset-bottom))}
+.chat-dock{bottom:calc(102px + env(safe-area-inset-bottom))}
+.chat-bar{background:#323b46;border:var(--bd);box-shadow:var(--sh)}
+.chat-bar:focus-within{box-shadow:0 0 0 2px var(--y),var(--sh)}
+.cpill{border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.chat-send{border:1.5px solid var(--ink)}
+.ts-btn{background:#0b223012;border:1.5px solid currentColor}
+[data-gaya=flat] .chat-bar{border-color:#0b22301a!important;box-shadow:0 6px 20px #0b22302b!important}
+[data-gaya=flat] .chat-bar:focus-within{box-shadow:0 0 0 2px var(--p),0 6px 20px #0b22302b!important}
+[data-gaya=flat] .cpill{border-color:#0b223014!important;box-shadow:0 2px 8px #0b22301c!important}
+[data-gaya=kaca] .chat-bar{background:#232c37d9!important;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);border-color:#ffffff47!important;box-shadow:0 10px 28px #0b223033!important}
+[data-gaya=kaca] .cpill{-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%);box-shadow:0 4px 12px #0b223021!important}
+[data-gaya=kaca] .cpill-out{background:#ffe4e6e6!important;color:#b91c1c}
+[data-gaya=kaca] .cpill-in{background:#dcfce7e6!important;color:#15803d}
+[data-gaya=kaca] .cpill-tr{background:#dbeafee6!important;color:#1d4ed8}
+[data-gaya=kaca] .cpill-cat{background:#ffedd5e6!important;color:#9a3412}
+[data-gaya=kaca] .cpill-bank{background:#e3f6eae6!important;color:#166534}
+[data-gaya=kaca] .cpill-date{background:#ede9fee6!important;color:#5b21b6}
+[data-gaya=kaca] .chat-send{background:#fff!important;color:#0f172a!important}
+@media(min-width:700px){body.has-chat{padding-bottom:calc(224px + env(safe-area-inset-bottom))}.chat-dock{bottom:calc(114px + env(safe-area-inset-bottom))}}
+@media(min-width:1024px){body.has-chat{padding-bottom:124px}.chat-dock{left:120px;width:min(calc(100% - 156px),720px);bottom:20px}}
