@@ -1298,7 +1298,7 @@ function chatExtractAmounts(text){
 function chatQuickParse(rawText){
   const text=String(rawText||'').trim();
   const td=today();
-  if(!text)return{tipe:'keluar',jumlah:0,biaya:0,kat:'',bank:defBankId(),bank2:'',tanggal:td,jam:'',catatan:'',multi:false,bankMatched:false,katMatched:false};
+  if(!text)return{action:'trx',tipe:'keluar',jumlah:0,biaya:0,kat:'',bank:defBankId(),bank2:'',tanggal:td,jam:'',catatan:'',nama:'',tempo:'',utangTipe:'pinjam',hasAmt:false,multi:false,bankMatched:false,katMatched:false};
   let tanggal=td;
   let work=text;
   const relDay=work.match(/\b(\d+)\s*hari\s*(?:yang\s*)?lalu\b/i);
@@ -1311,11 +1311,12 @@ function chatQuickParse(rawText){
   const feeHit=amts.find(a=>a.isFee);
   const mainAmts=amts.filter(a=>!a.isFee);
   let jumlah=mainAmts.length?mainAmts[0].val:0;
+  let hasAmt=mainAmts.length>0;
   let biaya=feeHit?feeHit.val:0;
   let amtRaw=mainAmts.length?mainAmts[0].raw:'';
   if(!jumlah){
     const wa=chatFindWordAmt(work);
-    if(wa){jumlah=wa.val;amtRaw=wa.raw}
+    if(wa){jumlah=wa.val;amtRaw=wa.raw;hasAmt=true}
   }
   const multi=mainAmts.length>1;
 
@@ -1333,6 +1334,37 @@ function chatQuickParse(rawText){
   const uniqBankHits=[];
   for(const h of bankHits){if(!uniqBankHits.some(u=>u.id===h.id))uniqBankHits.push(h)}
 
+  // 1. deteksi edit saldo dompet: "edit saldo bsi jadi 2,9jt"
+  const isEditSaldo=/\b(edit|ubah|ganti|set|atur|update|koreksi|sesuaikan)\s+saldo\b/i.test(work)
+    ||(/\bsaldo\b/i.test(work)&&/\b(jadi|menjadi|sekarang|ke)\b/i.test(work));
+  if(isEditSaldo){
+    if(!hasAmt&&/(?:jadi|menjadi|ke|sekarang|=|saldo|[a-z])\s*0\b/i.test(work)){
+      jumlah=0;hasAmt=true;amtRaw='0';
+    }
+    const bank=uniqBankHits.length?uniqBankHits[0].id:defBankId();
+    return{action:'edit_saldo',tipe:'keluar',jumlah,biaya:0,kat:'',bank,bank2:'',tanggal,jam:'',catatan:'Penyesuaian saldo',nama:'',tempo:'',utangTipe:'pinjam',hasAmt,multi:false,bankMatched:uniqBankHits.length>0,katMatched:false};
+  }
+
+  // 2. deteksi tambah utang / saya pinjam / pinjamin: "saya pinjam 500rb dari budi", "tambah utang rina 100k"
+  const isUtang=/\b(utang|hutang|piutang|pinjam|pinjamin|pinjemin|meminjam|meminjamkan|kasih\s+pinjam)\b/i.test(work);
+  if(isUtang){
+    const isBeri=/\b(piutang|pinjamin|pinjemin|meminjamkan|kasih\s+pinjam)\b/i.test(work)
+      ||(/^\s*(?!saya\b|aku\b|gue\b|gw\b|ku\b|mau\b|baru\b|lagi\b|tambah\b|tambahkan\b|catat\b|masukkan\b)[a-z]+\s+pinjam\b/i.test(work));
+    const utangTipe=isBeri?'beri':'pinjam';
+    const bank=uniqBankHits.length?uniqBankHits[0].id:'';
+    const tempoM=work.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    const tempo=tempoM?tempoM[1]:'';
+    let nm=work;
+    if(amtRaw)nm=nm.replace(new RegExp(chatEscRe(amtRaw),'i'),' ');
+    if(tempo)nm=nm.replace(tempo,' ');
+    for(const h of uniqBankHits)nm=nm.replace(new RegExp('(?:(?:pakai|pake|via|lewat|dari|ke|masuk|di)\\s+)?\\b'+chatEscRe(h.raw)+'\\b','ig'),' ');
+    nm=nm.replace(/\b(tambah|tambahkan|catat|masukkan|utang|hutang|piutang|pinjam|pinjamin|pinjemin|meminjam|meminjamkan|kasih|saya|aku|gue|gw|dari|ke|sama|kepada|dengan|pada|sebesar|jumlah|nominal|uang|rp|tempo|jatuh|masuk|pakai|pake|via|lewat|tanpa|dompet|saldo|tetap|saja)\b/gi,' ')
+      .replace(/[,.\-·:]+/g,' ').replace(/\s+/g,' ').trim();
+    const nama=nm?nm.replace(/\b\w/g,c=>c.toUpperCase()):'';
+    return{action:'utang',tipe:utangTipe==='beri'?'masuk':'keluar',jumlah,biaya:0,kat:'',bank,bank2:'',tanggal,jam:'',catatan:'',nama,tempo,utangTipe,hasAmt,multi:false,bankMatched:uniqBankHits.length>0,katMatched:false};
+  }
+
+  // 3. transaksi biasa (masuk / keluar / transfer)
   const isTrWord=/\b(tf|transfer|kirim\s+saldo|top\s*up|pindah\s+saldo)\b/i.test(work);
   const isInWord=/\b(gaji|bonus|thr|dapat|dapet|terima|masuk|pemasukan|income|refund|cashback|dibayar|komisi|honor|dividen)\b/i.test(work);
   let tipe='keluar',bank=defBankId(),bank2='',bankMatched=false;
@@ -1391,11 +1423,23 @@ function chatQuickParse(rawText){
   if(note)note=note[0].toUpperCase()+note.slice(1);
   else note=tipe==='transfer'?'Transfer':((S.cats.find(c=>c.id===kat)||{}).nama||text);
 
-  return{tipe,jumlah,biaya,kat,bank,bank2,tanggal,jam:'',catatan:note,multi,bankMatched,katMatched};
+  return{action:'trx',tipe,jumlah,biaya,kat,bank,bank2,tanggal,jam:'',catatan:note,nama:'',tempo:'',utangTipe:'pinjam',hasAmt,multi,bankMatched,katMatched};
 }
 function chatGetPreview(){
   const p=chatQuickParse(CHAT.text);
   const o=CHAT.ov||{};
+  if(p.action==='edit_saldo'){
+    const bank=o.bank&&S.banks.find(b=>b.id===o.bank)?o.bank:p.bank;
+    const jumlah=o.jumlah!==undefined?o.jumlah:p.jumlah;
+    const hasAmt=o.jumlah!==undefined||p.hasAmt;
+    return{...p,bank,jumlah,hasAmt};
+  }
+  if(p.action==='utang'){
+    const utangTipe=o.utangTipe||p.utangTipe;
+    const jumlah=o.jumlah>0?o.jumlah:p.jumlah;
+    const bank=o.bank!==undefined?o.bank:p.bank;
+    return{...p,utangTipe,jumlah,bank};
+  }
   const tipe=o.tipe||p.tipe;
   const jumlah=o.jumlah>0?o.jumlah:p.jumlah;
   let bank=o.bank&&S.banks.find(b=>b.id===o.bank)?o.bank:p.bank;
@@ -1426,6 +1470,24 @@ function renderChatPills(){
   if(sb&&!CHAT.busy)sb.disabled=!String(CHAT.text||'').trim();
   if(!String(CHAT.text||'').trim()||!S.banks.length){el.hidden=true;el.innerHTML='';return}
   const p=chatGetPreview();
+  if(p.action==='edit_saldo'){
+    const bObj=S.banks.find(b=>b.id===p.bank);
+    const hasOv=Object.keys(CHAT.ov).length>0;
+    if(!p.hasAmt&&!hasOv){el.hidden=true;el.innerHTML='';return}
+    let html=`<button type="button" class="cpill cpill-tr" onclick="pickChatAmt()">Saldo → ${p.hasAmt?rp(p.jumlah):'?' }<span class="cpill-chev">⌄</span></button>`;
+    if(bObj)html+=`<button type="button" class="cpill cpill-bank" onclick="pickChatBank('bank')">${mi(bObj)} ${esc(bObj.nama)}<span class="cpill-chev">⌄</span></button>`;
+    el.innerHTML=html;el.hidden=false;return;
+  }
+  if(p.action==='utang'){
+    const hasOv=Object.keys(CHAT.ov).length>0;
+    if(!(p.jumlah>0)&&!p.nama&&!hasOv){el.hidden=true;el.innerHTML='';return}
+    const beri=p.utangTipe==='beri';
+    const bObj=p.bank?S.banks.find(b=>b.id===p.bank):null;
+    let html=`<button type="button" class="cpill ${beri?'cpill-in':'cpill-out'}" onclick="pickChatAmt()">🤝 ${beri?'Piutang':'Utang'}${p.jumlah>0?' '+rp(p.jumlah):''}<span class="cpill-chev">⌄</span></button>`;
+    if(p.nama)html+=`<span class="cpill cpill-cat">👤 ${esc(p.nama)}</span>`;
+    html+=`<button type="button" class="cpill cpill-bank" onclick="pickChatBank('bank')">${bObj?mi(bObj)+' '+esc(bObj.nama):'Tanpa dompet'}<span class="cpill-chev">⌄</span></button>`;
+    el.innerHTML=html;el.hidden=false;return;
+  }
   const hasAny=p.jumlah>0||Object.keys(CHAT.ov).length>0;
   if(!hasAny){el.hidden=true;el.innerHTML='';return}
   const aCls=p.tipe==='masuk'?'cpill-in':p.tipe==='transfer'?'cpill-tr':'cpill-out';
@@ -1453,7 +1515,7 @@ function renderChatPills(){
 function openChatMenu(){
   const d=document.createElement('div');d.className='pl';d.id='pl';
   d.onclick=e=>{if(e.target===d)d.remove()};
-  const ex=['kopi 25k gopay','gaji 5jt masuk bca','kopi 20k, bensin 30k tunai'];
+  const ex=['kopi 25k gopay','edit saldo bsi jadi 2,9jt','saya pinjam 500rb dari budi','tambah utang rina 100k','gaji 5jt masuk bca'];
   d.innerHTML=`<div class="plb">
     <p class="gl" style="margin-top:4px">Tambah transaksi</p>
     <button type="button" class="po" onclick="$('#pl').remove();trxForm()"><span>✎</span><span class="g">Input manual</span><small class="mt">Form lengkap</small></button>
@@ -1473,24 +1535,44 @@ function pickChatAmt(){
   const p=chatGetPreview();
   const d=document.createElement('div');d.className='pl';d.id='pl';
   d.onclick=e=>{if(e.target===d)d.remove()};
-  d.innerHTML=`<div class="plb">
-    <p class="gl" style="margin-top:4px">Jenis transaksi</p>
-    <div class="cg">${[['keluar','Pengeluaran'],['masuk','Pemasukan'],['transfer','Transfer']].map(([k,l])=>`<button type="button" class="ch ${p.tipe===k?'on':''}" onclick="CHAT.ov.tipe='${k}';delete CHAT.ov.kat;$('#pl').remove();renderChatPills()">${l}</button>`).join('')}</div>
-    <p class="gl">Nominal (Rp)</p>
-    <div class="rw"><input class="srch" id="chat_ov_amt" type="number" inputmode="decimal" value="${p.jumlah||''}" placeholder="25000" onkeydown="if(event.key==='Enter'){event.preventDefault();applyChatAmt()}"><button type="button" class="pk" onclick="applyChatAmt()">Pakai</button></div>
-  </div>`;
+  if(p.action==='edit_saldo'){
+    d.innerHTML=`<div class="plb">
+      <p class="gl" style="margin-top:4px">Saldo baru (Rp)</p>
+      <div class="rw"><input class="srch" id="chat_ov_amt" type="number" inputmode="decimal" value="${p.hasAmt?p.jumlah:''}" placeholder="2900000" onkeydown="if(event.key==='Enter'){event.preventDefault();applyChatAmt()}"><button type="button" class="pk" onclick="applyChatAmt()">Pakai</button></div>
+    </div>`;
+  }else if(p.action==='utang'){
+    d.innerHTML=`<div class="plb">
+      <p class="gl" style="margin-top:4px">Jenis</p>
+      <div class="cg">${[['pinjam','Saya meminjam (Utang)'],['beri','Saya meminjamkan (Piutang)']].map(([k,l])=>`<button type="button" class="ch ${p.utangTipe===k?'on':''}" onclick="CHAT.ov.utangTipe='${k}';$('#pl').remove();renderChatPills()">${l}</button>`).join('')}</div>
+      <p class="gl">Nominal (Rp)</p>
+      <div class="rw"><input class="srch" id="chat_ov_amt" type="number" inputmode="decimal" value="${p.jumlah||''}" placeholder="500000" onkeydown="if(event.key==='Enter'){event.preventDefault();applyChatAmt()}"><button type="button" class="pk" onclick="applyChatAmt()">Pakai</button></div>
+    </div>`;
+  }else{
+    d.innerHTML=`<div class="plb">
+      <p class="gl" style="margin-top:4px">Jenis transaksi</p>
+      <div class="cg">${[['keluar','Pengeluaran'],['masuk','Pemasukan'],['transfer','Transfer']].map(([k,l])=>`<button type="button" class="ch ${p.tipe===k?'on':''}" onclick="CHAT.ov.tipe='${k}';delete CHAT.ov.kat;$('#pl').remove();renderChatPills()">${l}</button>`).join('')}</div>
+      <p class="gl">Nominal (Rp)</p>
+      <div class="rw"><input class="srch" id="chat_ov_amt" type="number" inputmode="decimal" value="${p.jumlah||''}" placeholder="25000" onkeydown="if(event.key==='Enter'){event.preventDefault();applyChatAmt()}"><button type="button" class="pk" onclick="applyChatAmt()">Pakai</button></div>
+    </div>`;
+  }
   document.body.appendChild(d);
   setTimeout(()=>{const x=$('#chat_ov_amt');if(x)x.focus()},40);
 }
 function applyChatAmt(){
-  const v=Math.round(Number($('#chat_ov_amt')&&$('#chat_ov_amt').value)||0);
-  if(v>0)CHAT.ov.jumlah=v;else delete CHAT.ov.jumlah;
+  const p=chatGetPreview();
+  const raw=$('#chat_ov_amt')&&$('#chat_ov_amt').value;
+  const v=Math.round(Number(raw)||0);
+  if(p.action==='edit_saldo'){
+    if(raw!==''&&v>=0)CHAT.ov.jumlah=v;else delete CHAT.ov.jumlah;
+  }else{
+    if(v>0)CHAT.ov.jumlah=v;else delete CHAT.ov.jumlah;
+  }
   const pl=$('#pl');if(pl)pl.remove();
   renderChatPills();
 }
 function pickChatKat(){
   const p=chatGetPreview();
-  if(p.tipe==='transfer')return;
+  if(p.action!=='trx'||p.tipe==='transfer')return;
   const ks=S.cats.filter(c=>c.tipe===p.tipe);
   const d=document.createElement('div');d.className='pl';d.id='pl';
   d.onclick=e=>{if(e.target===d)d.remove()};
@@ -1502,14 +1584,16 @@ function pickChatBank(slot='bank'){
   const d=document.createElement('div');d.className='pl';d.id='pl';
   d.onclick=e=>{if(e.target===d)d.remove()};
   const li=(v,o)=>`<button type="button" class="po ${(slot==='bank2'?p.bank2:p.bank)===v?'on':''}" onclick="setChatBank('${slot}','${esc(v)}')">${mi(o)}<span class="g">${esc(o.nama)}</span><small>${rp(o.saldo??o.nilai)}</small></button>`;
-  d.innerHTML=`<div class="plb"><p class="gl" style="margin-top:4px">${slot==='bank2'?'Dompet / aset tujuan':(p.tipe==='transfer'?'Dompet asal':'Pilih dompet')}</p>${S.banks.map(b=>li(b.id,b)).join('')}${slot==='bank2'&&S.aset.length?`<p class="gl">Aset / investasi</p>${S.aset.map(a=>li('a:'+a.id,a)).join('')}`:''}</div>`;
+  const noneBtn=p.action==='utang'?`<button type="button" class="po ${!p.bank?'on':''}" onclick="setChatBank('bank','')"><span>—</span><span class="g">Jangan ubah saldo dompet</span></button>`:'';
+  const title=p.action==='utang'?(p.utangTipe==='beri'?'Dari dompet':'Masuk ke dompet'):(p.action==='edit_saldo'?'Pilih dompet':(slot==='bank2'?'Dompet / aset tujuan':(p.tipe==='transfer'?'Dompet asal':'Pilih dompet')));
+  d.innerHTML=`<div class="plb"><p class="gl" style="margin-top:4px">${title}</p>${S.banks.map(b=>li(b.id,b)).join('')}${noneBtn}${p.action==='trx'&&slot==='bank2'&&S.aset.length?`<p class="gl">Aset / investasi</p>${S.aset.map(a=>li('a:'+a.id,a)).join('')}`:''}</div>`;
   document.body.appendChild(d);
 }
 function setChatBank(slot,val){
   const p=chatGetPreview();
   CHAT.ov[slot]=val;
   const pl=$('#pl');if(pl)pl.remove();
-  if(slot==='bank'&&p.tipe==='transfer'){
+  if(p.action==='trx'&&slot==='bank'&&p.tipe==='transfer'){
     pickChatBank('bank2');
     return;
   }
@@ -1561,13 +1645,16 @@ function normalizeChatAiItems(rawItems,fallbackText){
   }
   return out;
 }
-function recordChatItems(items,extraTag=''){
-  if(!items||!items.length)return;
-  CHAT.last=items.map(x=>({...x}));
-  ym=items[0].tanggal.slice(0,7);tab='trx';
+function resetChatBar(){
   const inp=$('#chat_inp');if(inp){inp.value='';inp.blur()}
   if(window.scrollX)window.scrollTo(0,window.scrollY);
   CHAT.text='';CHAT.ov={};renderChatPills();
+}
+function recordChatItems(items,extraTag=''){
+  if(!items||!items.length)return;
+  CHAT.last={kind:'trx',items:items.map(x=>({...x}))};
+  ym=items[0].tanggal.slice(0,7);tab='trx';
+  resetChatBar();
   const single=items.length===1?items[0]:null;
   let msg='';
   if(single){
@@ -1585,9 +1672,79 @@ function recordChatItems(items,extraTag=''){
     bg('addTrxMany',{items},()=>{items.forEach(t=>{S.trx.push({...t});applyTrx(t,1)})},okToast);
   }
 }
+function recordChatEditSaldo(bankId,newSaldo,extraTag=''){
+  const b=S.banks.find(x=>x.id===bankId);
+  if(!b)return toast('✕ Dompet tidak ditemukan','bad',3600);
+  const ns=Math.max(0,Math.round(Number(newSaldo)||0));
+  const prevSaldo=Number(b.saldo)||0;
+  resetChatBar();
+  if(ns===prevSaldo){
+    return toast(`<span class="ts-msg">Saldo ${esc(b.nama)} sudah <b>${rp(ns)}</b></span>`,'ok rich',3000);
+  }
+  CHAT.last={kind:'edit_saldo',bankId:b.id,nama:b.nama,tipe:b.tipe||'Bank',rek:b.rek||'',prevSaldo};
+  const d={id:b.id,nama:b.nama,tipe:b.tipe||'Bank',rek:b.rek||'',saldo:ns};
+  const msg=`<span class="ts-msg">✓ Saldo ${esc(b.nama)} → <b>${rp(ns)}</b>${extraTag?' · '+esc(extraTag):''}</span><span class="ts-acts"><button type="button" class="ts-btn undo" onclick="undoChatLast()">Batal</button></span>`;
+  bg('saveBank',d,()=>{
+    const bo=S.banks.find(x=>x.id===b.id);
+    if(bo){
+      const diff=ns-Number(bo.saldo);
+      bo.saldo=ns;
+      if(diff!==0)S.trx.push({id:'tmp'+Date.now(),tanggal:today(),tipe:diff>0?'masuk':'keluar',bank:bo.id,bank2:'',kategori:'adj',jumlah:Math.abs(diff),catatan:'Penyesuaian saldo',jam:nowT(),biaya:0});
+    }
+  },{h:msg,c:'ok rich',ms:5800});
+}
+function recordChatUtang(u,extraTag=''){
+  const nama=String(u.nama||'').trim();
+  const jumlah=Math.round(Number(u.jumlah)||0);
+  if(!nama)return toast('✕ Nama orang belum terbaca. Contoh: saya pinjam 500rb dari budi','bad',4200);
+  if(!(jumlah>0))return toast('✕ Nominal utang belum terbaca','bad',3800);
+  const tipe=u.tipe==='beri'?'beri':'pinjam';
+  const bank=(u.bank&&S.banks.find(b=>b.id===u.bank))?String(u.bank):'';
+  const id=genId(),trxId=bank?genId():'';
+  const tanggal=/^\d{4}-\d{2}-\d{2}$/.test(String(u.tanggal||''))?String(u.tanggal):today();
+  const tempo=/^\d{4}-\d{2}-\d{2}$/.test(String(u.tempo||''))?String(u.tempo):'';
+  const catatan=String(u.catatan||'').trim();
+  const jam=nowT();
+  const d={id,tipe,nama,jumlah,catatan,tempo,bank,trxId,tanggal,jam};
+  CHAT.last={kind:'utang',id,bank,tanggal};
+  resetChatBar();
+  const lbl=tipe==='beri'?'Piutang':'Utang';
+  const where=bank?bn(bank):'saldo tetap';
+  const msg=`<span class="ts-msg">✓ ${lbl} ${esc(nama)} <b>${rp(jumlah)}</b> (${esc(where)})${extraTag?' · '+esc(extraTag):''}</span><span class="ts-acts"><button type="button" class="ts-btn" onclick="$('#ts').classList.remove('on');tab='akun';sub='utang';pg='';draw('x')">Lihat</button><button type="button" class="ts-btn undo" onclick="undoChatLast()">Batal</button></span>`;
+  bg('saveUtang',d,()=>{
+    S.utang.push({id,tipe,nama,jumlah,sisa:jumlah,catatan,tempo,bank});
+    if(bank){
+      const t={id:trxId,tipe:tipe==='beri'?'keluar':'masuk',bank,bank2:'',kategori:'utang',jumlah,biaya:0,tanggal,jam,catatan:(tipe==='beri'?'Meminjamkan ke ':'Pinjam dari ')+nama+(catatan?' · '+catatan:'')};
+      S.trx.push(t);applyTrx(t,1);
+    }
+  },{h:msg,c:'ok rich',ms:5800});
+}
 function undoChatLast(){
-  const items=CHAT.last.slice();
-  CHAT.last=[];
+  const last=CHAT.last;
+  CHAT.last=null;
+  if(!last)return;
+  if(last.kind==='edit_saldo'){
+    const d={id:last.bankId,nama:last.nama,tipe:last.tipe,rek:last.rek,saldo:last.prevSaldo};
+    return bg('saveBank',d,()=>{
+      const bo=S.banks.find(x=>x.id===last.bankId);
+      if(bo)bo.saldo=last.prevSaldo;
+    },{h:'✓ Saldo '+esc(last.nama)+' dikembalikan',c:'ok',ms:2600});
+  }
+  if(last.kind==='utang'){
+    const bk=last.bank&&S.banks.find(b=>b.id===last.bank)?last.bank:'';
+    const trxId=bk?genId():'',tanggal=today(),jam=nowT();
+    return bg('delUtang',{id:last.id,revert:!!bk,bank:bk,trxId,tanggal,jam},()=>{
+      const u=S.utang.find(x=>x.id===last.id);
+      if(u){
+        S.utang=S.utang.filter(x=>x.id!==last.id);
+        if(bk){
+          const t={id:trxId,tipe:u.tipe==='beri'?'masuk':'keluar',bank:bk,bank2:'',kategori:'utang',jumlah:Number(u.sisa)||Number(u.jumlah),biaya:0,tanggal,jam,catatan:(u.tipe==='beri'?'Batal pinjamkan: ':'Batal pinjam: ')+u.nama};
+          S.trx.push(t);applyTrx(t,1);
+        }
+      }
+    },{h:'✓ Catatan utang dibatalkan',c:'ok',ms:2400});
+  }
+  const items=(last.items||[]).slice();
   if(!items.length)return;
   for(let i=0;i<items.length;i++){
     const id=items[i].id;
@@ -1597,6 +1754,35 @@ function undoChatLast(){
       if(t){applyTrx(t,-1);S.trx=S.trx.filter(x=>x!==t)}
     },isLast?{h:'✓ Catatan dibatalkan',c:'ok',ms:2400}:undefined);
   }
+}
+function runChatLocalFallback(local,text,extraTag=''){
+  if(local.action==='edit_saldo'){
+    if(!local.hasAmt)return false;
+    if(!local.bankMatched&&S.banks.length>1)return toast('✕ Sebutkan nama dompet. Contoh: edit saldo bsi jadi 2,9jt','bad',4200),true;
+    recordChatEditSaldo(local.bank,local.jumlah,extraTag);
+    return true;
+  }
+  if(local.action==='utang'){
+    if(!(local.jumlah>0)||!local.nama)return false;
+    recordChatUtang({tipe:local.utangTipe,nama:local.nama,jumlah:local.jumlah,bank:local.bank,tempo:local.tempo,tanggal:local.tanggal},extraTag);
+    return true;
+  }
+  if(local.jumlah>0){
+    if(local.tipe==='transfer'&&(!local.bank2||local.bank2===local.bank)){
+      toast('✕ Pilih dompet tujuan berbeda untuk transfer','bad',3600);
+      return true;
+    }
+    const item={
+      id:genId(),tipe:local.tipe,bank:local.bank,
+      bank2:local.tipe==='transfer'?local.bank2:'',
+      kategori:local.tipe==='transfer'?'':local.kat,
+      jumlah:local.jumlah,biaya:local.tipe==='transfer'?(local.biaya||0):0,
+      tanggal:local.tanggal||today(),jam:nowT(),catatan:local.catatan||text
+    };
+    recordChatItems([item],extraTag);
+    return true;
+  }
+  return false;
 }
 function setChatBusy(b){
   CHAT.busy=!!b;
@@ -1617,19 +1803,7 @@ async function submitChat(ev){
   const ov={...CHAT.ov};
 
   if(!SheetsAPI.hasAiKey()){
-    if(local.jumlah>0){
-      if(local.tipe==='transfer'&&(!local.bank2||local.bank2===local.bank)){
-        return toast('✕ Pilih dompet tujuan berbeda untuk transfer','bad',3600);
-      }
-      const item={
-        id:genId(),tipe:local.tipe,bank:local.bank,
-        bank2:local.tipe==='transfer'?local.bank2:'',
-        kategori:local.tipe==='transfer'?'':local.kat,
-        jumlah:local.jumlah,biaya:local.tipe==='transfer'?(local.biaya||0):0,
-        tanggal:local.tanggal||today(),jam:nowT(),catatan:local.catatan||text
-      };
-      return recordChatItems([item],'mode cepat');
-    }
+    if(runChatLocalFallback(local,text,'mode cepat'))return;
     return aiKeyForm('chat');
   }
 
@@ -1643,20 +1817,35 @@ async function submitChat(ev){
       today:today(),
       nowTime:nowT()
     });
+    const act=String((res&&res.action)||'trx').toLowerCase();
+
+    if(act==='edit_saldo'&&res.edit_saldo){
+      const es=res.edit_saldo;
+      const bnm=String(es.bank_nama||'').trim().toLowerCase();
+      let bankId=(ov.bank&&S.banks.find(b=>b.id===ov.bank))?ov.bank
+        :((es.bank_id&&S.banks.find(b=>b.id==es.bank_id))?String(es.bank_id)
+        :((S.banks.find(b=>b.nama.toLowerCase()===bnm||b.nama.toLowerCase().includes(bnm)&&bnm)||{}).id||''));
+      if(!bankId&&local.bankMatched)bankId=local.bank;
+      const saldo=ov.jumlah!==undefined?ov.jumlah:Math.max(0,Math.round(Number(es.saldo)||0));
+      setChatBusy(false);
+      if(!bankId)return toast('✕ Dompet belum dikenali. Contoh: edit saldo bsi jadi 2,9jt','bad',4200);
+      return recordChatEditSaldo(bankId,saldo);
+    }
+
+    if(act==='utang'&&res.utang){
+      const u=res.utang;
+      const utangTipe=ov.utangTipe||(u.tipe==='beri'?'beri':'pinjam');
+      const jumlah=ov.jumlah>0?ov.jumlah:Math.round(Number(u.jumlah)||0);
+      const bank=ov.bank!==undefined?ov.bank:((u.bank_id&&S.banks.find(b=>b.id==u.bank_id))?String(u.bank_id):'');
+      const nama=String(u.nama||local.nama||'').trim();
+      setChatBusy(false);
+      return recordChatUtang({tipe:utangTipe,nama,jumlah,bank,tempo:u.tempo||local.tempo,catatan:u.catatan||'',tanggal:u.tanggal||local.tanggal});
+    }
+
     const items=normalizeChatAiItems(res&&res.items,text);
     if(!items.length){
-      if(local.jumlah>0){
-        const fbItem={
-          id:genId(),tipe:local.tipe,bank:local.bank,
-          bank2:local.tipe==='transfer'?local.bank2:'',
-          kategori:local.tipe==='transfer'?'':local.kat,
-          jumlah:local.jumlah,biaya:local.tipe==='transfer'?(local.biaya||0):0,
-          tanggal:local.tanggal||today(),jam:nowT(),catatan:local.catatan||text
-        };
-        setChatBusy(false);
-        return recordChatItems([fbItem]);
-      }
       setChatBusy(false);
+      if(runChatLocalFallback(local,text,''))return;
       return toast('✕ Nominal belum terbaca. Contoh: kopi 25k gopay','bad',3800);
     }
     if(items.length===1){
@@ -1682,16 +1871,7 @@ async function submitChat(ev){
     if(e&&e.needAiKey){
       return toast(`<span class="ts-msg">✕ ${esc(e.message)}</span><span class="ts-acts"><button type="button" class="ts-btn" onclick="$('#ts').classList.remove('on');aiKeyForm('chat')">Atur</button></span>`,'bad rich',6000);
     }
-    if(local.jumlah>0){
-      const fbItem={
-        id:genId(),tipe:local.tipe,bank:local.bank,
-        bank2:local.tipe==='transfer'?local.bank2:'',
-        kategori:local.tipe==='transfer'?'':local.kat,
-        jumlah:local.jumlah,biaya:local.tipe==='transfer'?(local.biaya||0):0,
-        tanggal:local.tanggal||today(),jam:nowT(),catatan:local.catatan||text
-      };
-      return recordChatItems([fbItem],'mode cepat');
-    }
+    if(runChatLocalFallback(local,text,'mode cepat'))return;
     toast('✕ '+esc((e&&e.message)||'Gagal memproses chat AI'),'bad',4500);
   }
 }
